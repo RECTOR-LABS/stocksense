@@ -285,3 +285,28 @@ These acceptance criteria are part of the five-person novice test and the submis
 | Accessibility | axe-core in component tests + manual pass | WCAG AA checks from §8; 360px snapshot tests |
 | Failure-path evidence | Playwright scripts | Drive the API against failure fixtures to record §7 states for README/video (unfunded taker, stale trade, missing pool, missing field, multiplier conflict) — labelled as fixtures, never spliced into apparent live success |
 | Expiry behavior | Vitest (fake timers) | Refetch at `expiresAt − 5s`; stale state; no silent auto-refresh; expired preview requires confirmation |
+
+---
+
+## 11. Production Content-Security-Policy (normative)
+
+Served by middleware with a per-request nonce; the header is present on **every** route (page, API, RSC flight responses).
+
+```
+Content-Security-Policy:
+  default-src 'self';
+  script-src 'self' 'nonce-{generated}' 'strict-dynamic';
+  style-src 'self' 'unsafe-inline';
+  connect-src 'self';
+  frame-ancestors 'none';
+  base-uri 'self';
+  form-action 'self';
+```
+
+- **`style-src 'unsafe-inline'` is required, not a relaxation:** Radix UI primitives inject runtime inline `style=` attributes at render time — popper positioning variables (`--radix-popup-content-transform-origin`, `--radix-*-*content-position`), RemoveScroll body-compensation padding on `<body>`, and Dialog/Popover open-state styles. Blocking inline style attributes breaks the drawer, command palette, and popover positioning on first render. Inline **style attributes are not script execution**; script injection remains fully blocked by the nonce'd `script-src`. Tailwind v4 production builds emit external CSS files (covered by `'self'`); the `unsafe-inline` allowance covers runtime style **attributes** only, never `<style>`-tag CSS injection into documents by application code.
+- **`script-src 'nonce-{generated}' 'strict-dynamic'`:** Next 15 SSR inlines flight-data `<script>` tags that cannot carry hashes; the middleware-generated nonce plus `strict-dynamic` covers them and any loader-hydrated script they inject. Hash-based allowlists are not viable for App Router flight payloads.
+- `connect-src 'self'`: all provider data flows through the app's own API routes (SPEC-BE §4); the browser never calls CoinGecko/GeckoTerminal/Alpaca/Jupiter/Ondo directly.
+- `frame-ancestors 'none'` (no embedding — the signed-out unsigned-preview tool is never framed), `base-uri 'self'`, `form-action 'self'`.
+- No inline event handlers anywhere (`onclick=` etc. banned in review and CI grep); React event props only.
+
+**Test assertions (binding):** CSP header present and non-empty on all routes in the Playwright route sweep; nonce differs between two consecutive page loads (rotation verified); a rendered page contains zero `on*=` handler attributes in the static HTML; popper-positioned popover renders with correct coordinates under the policy (regression against style blocking).
