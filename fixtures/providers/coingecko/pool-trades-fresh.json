@@ -1,0 +1,44 @@
+{
+  "data": [
+    {
+      "id": "trade-qualifying-1",
+      "type": "trade",
+      "attributes": {
+        "block_timestamp": "2026-12-05T11:42:00Z",
+        "kind": "buy",
+        "volume_in_usd": "312.45",
+        "is_anomalous": false
+      }
+    },
+    {
+      "id": "trade-anomalous",
+      "type": "trade",
+      "attributes": {
+        "block_timestamp": "2026-12-05T09:15:00Z",
+        "kind": "sell",
+        "volume_in_usd": "8100.00",
+        "is_anomalous": true
+      }
+    },
+    {
+      "id": "trade-future",
+      "type": "trade",
+      "attributes": {
+        "block_timestamp": "2026-12-06T08:00:00Z",
+        "kind": "buy",
+        "volume_in_usd": "104.00",
+        "is_anomalous": false
+      }
+    },
+    {
+      "id": "trade-outside-window",
+      "type": "trade",
+      "attributes": {
+        "block_timestamp": "2026-12-03T00:00:00Z",
+        "kind": "sell",
+        "volume_in_usd": "540.10",
+        "is_anomalous": false
+      }
+    }
+  ]
+}

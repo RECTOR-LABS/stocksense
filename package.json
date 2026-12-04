@@ -9,7 +9,8 @@
     "start": "next start",
     "lint": "eslint .",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "gate:a": "tsx scripts/gate-a-route-coverage.ts"
   },
   "dependencies": {
     "@solana/spl-token": "0.4.15",

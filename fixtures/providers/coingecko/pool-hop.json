@@ -1,0 +1,74 @@
+{
+  "data": {
+    "id": "solana/FxtureAmmKeyFxtureAmmKeyFxtureAmmKey11111",
+    "type": "pool",
+    "attributes": {
+      "address": "FxtureAmmKeyFxtureAmmKeyFxtureAmmKey11111",
+      "name": "NVDAx / USDC",
+      "base_token_id": "solana/FxtureNVDaXMintFxtureNVDaXMint11111",
+      "quote_token_id": "solana/EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "reserve_in_usd": "142350.42",
+      "volume_usd": {
+        "h24": "9821.10",
+        "h6": "2104.77"
+      },
+      "base_token_price_usd": "102.15",
+      "quote_token_price_usd": "1.0002",
+      "base_token_balance": "1394.52",
+      "quote_token_balance": "142533.20",
+      "base_token_liquidity_usd": "71175.21",
+      "quote_token_liquidity_usd": "71175.21",
+      "pool_created_at": "2025-06-01T00:00:00Z"
+    },
+    "relationships": {
+      "base_token": {
+        "data": {
+          "id": "solana/FxtureNVDaXMintFxtureNVDaXMint11111",
+          "type": "token"
+        }
+      },
+      "quote_token": {
+        "data": {
+          "id": "solana/EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+          "type": "token"
+        }
+      },
+      "dex": {
+        "data": {
+          "id": "raydium-clmm",
+          "type": "dex"
+        }
+      }
+    }
+  },
+  "included": [
+    {
+      "id": "solana/FxtureNVDaXMintFxtureNVDaXMint11111",
+      "type": "token",
+      "attributes": {
+        "address": "FxtureNVDaXMintFxtureNVDaXMint11111",
+        "symbol": "NVDAx",
+        "name": "NVIDIA xStock",
+        "decimals": "6"
+      }
+    },
+    {
+      "id": "solana/EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "type": "token",
+      "attributes": {
+        "address": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+        "symbol": "USDC",
+        "name": "USD Coin",
+        "decimals": "6"
+      }
+    },
+    {
+      "id": "raydium-clmm",
+      "type": "dex",
+      "attributes": {
+        "name": "Raydium CLMM",
+        "website_url": "https://raydium.io"
+      }
+    }
+  ]
+}
