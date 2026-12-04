@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -10,8 +10,10 @@ import type { RoutePlanStep } from "../src/lib/contracts/entities";
 import {
   FROZEN_FIXTURE_NOW_MS,
   OFFLINE_FIXTURE,
+  assertRouteTopology,
   checkTradeFreshness,
   createCgClient,
+  fetchJupiterRoutePlan,
   offlineCgFetch,
   resolveIdentity,
   runGateA,
@@ -35,12 +37,73 @@ interface PoolFixture {
   data: { attributes: Record<string, unknown> };
 }
 
+interface PoolDocFixture {
+  data: {
+    id: string;
+    type: string;
+    attributes: Record<string, unknown>;
+    relationships: Record<string, { data: { id: string; type: string } }>;
+  };
+  included: Array<{ id: string; type: string; attributes: Record<string, unknown> }>;
+}
+
 interface TradeFixture {
   attributes: { block_timestamp?: string; is_anomalous?: boolean };
 }
 
 function readFixture<T>(name: string): T {
   return JSON.parse(readFileSync(join(FIXTURE_DIR, name), "utf8")) as T;
+}
+
+interface BuiltPool {
+  ammKey: string;
+  baseMint: string;
+  baseSymbol: string;
+  quoteMint: string;
+  quoteSymbol: string;
+}
+
+/** Builds a pools/{ammKey} document in the committed fixture's shape. */
+function makePoolDoc(pool: BuiltPool): PoolDocFixture {
+  return {
+    data: {
+      id: `solana/${pool.ammKey}`,
+      type: "pool",
+      attributes: {
+        address: pool.ammKey,
+        name: `${pool.baseSymbol} / ${pool.quoteSymbol}`,
+        base_token_id: `solana/${pool.baseMint}`,
+        quote_token_id: `solana/${pool.quoteMint}`,
+        reserve_in_usd: "50000.00",
+        volume_usd: { h24: "1200.00", h6: "311.00" },
+        base_token_price_usd: "102.15",
+        quote_token_price_usd: "1.0002",
+        base_token_balance: "489.52",
+        quote_token_balance: "50000.00",
+        base_token_liquidity_usd: "25000.00",
+        quote_token_liquidity_usd: "25000.00",
+        pool_created_at: "2025-06-01T00:00:00Z",
+      },
+      relationships: {
+        base_token: { data: { id: `solana/${pool.baseMint}`, type: "token" } },
+        quote_token: { data: { id: `solana/${pool.quoteMint}`, type: "token" } },
+        dex: { data: { id: "raydium-clmm", type: "dex" } },
+      },
+    },
+    included: [
+      {
+        id: `solana/${pool.baseMint}`,
+        type: "token",
+        attributes: { address: pool.baseMint, symbol: pool.baseSymbol, name: pool.baseSymbol, decimals: "6" },
+      },
+      {
+        id: `solana/${pool.quoteMint}`,
+        type: "token",
+        attributes: { address: pool.quoteMint, symbol: pool.quoteSymbol, name: pool.quoteSymbol, decimals: "6" },
+      },
+      { id: "raydium-clmm", type: "dex", attributes: { name: "Raydium CLMM" } },
+    ],
+  };
 }
 
 interface StubReply {
@@ -122,6 +185,45 @@ function oneHopRoute(): RoutePlanStep[] {
   ];
 }
 
+const SERIAL_MID_MINT = "FxtureMidwayMintFxtureMidwayMint111111";
+const SERIAL_HOP1_AMM_KEY = "FxtureSerialHop1PoolFxtureSerialHop1Pool111";
+const SERIAL_HOP1_POOL: BuiltPool = {
+  ammKey: SERIAL_HOP1_AMM_KEY,
+  baseMint: SERIAL_MID_MINT,
+  baseSymbol: "MID",
+  quoteMint: OFFLINE_FIXTURE.usdcMint,
+  quoteSymbol: "USDC",
+};
+
+function leg(
+  ammKey: string,
+  inputMint: string,
+  outputMint: string,
+  percent: number,
+): RoutePlanStep {
+  return {
+    swapInfo: {
+      ammKey,
+      label: "Raydium CLMM",
+      inputMint,
+      outputMint,
+      inAmount: "100000000",
+      outAmount: "97854123",
+    },
+    percent,
+    bps: 10000,
+    usdValue: 100.42,
+  };
+}
+
+/** USDC → intermediate → NVDAx, serial: each leg carries the path share (100). */
+function serialRoute(percentSecondLeg = 100): RoutePlanStep[] {
+  return [
+    leg(SERIAL_HOP1_AMM_KEY, OFFLINE_FIXTURE.usdcMint, SERIAL_MID_MINT, 100),
+    leg(OFFLINE_FIXTURE.poolAmmKey, SERIAL_MID_MINT, OFFLINE_FIXTURE.nvdaXMint, percentSecondLeg),
+  ];
+}
+
 function poolFixtureWith(attributes: Record<string, unknown>): PoolFixture {
   const pool = readFixture<PoolFixture>("pool-hop.json");
   Object.assign(pool.data.attributes, attributes);
@@ -198,13 +300,40 @@ describe("verifyRouteHops", () => {
     expect(hops[0].poolCreatedAt).toBe("2025-06-01T00:00:00Z");
   });
 
-  it("throws CG_ROUTE_POOL_MISMATCH when route shares are internally inconsistent", async () => {
+  it("passes a two-leg serial route whose legs each carry 100", async () => {
+    // Jupiter's flat routePlan gives every leg of a serial path the path's
+    // share (100), so the sum-across-legs reading would reject real routes.
+    const hop2Pool = makePoolDoc({
+      ammKey: OFFLINE_FIXTURE.poolAmmKey,
+      baseMint: OFFLINE_FIXTURE.nvdaXMint,
+      baseSymbol: "NVDAx",
+      quoteMint: SERIAL_MID_MINT,
+      quoteSymbol: "MID",
+    });
+    stubFetch([
+      ...cgRoutes().slice(0, -1),
+      [
+        /\/pools\/FxtureSerialHop1Pool[^/]*$/,
+        { status: 200, body: makePoolDoc(SERIAL_HOP1_POOL) },
+      ],
+      [/\/pools\/[^/]+$/, { status: 200, body: hop2Pool }],
+    ]);
+    const hops = await verifyRouteHops(serialRoute(), OFFLINE_FIXTURE.nvdaXMint, createCgClient());
+    expect(hops).toHaveLength(2);
+    expect(hops[0].ok).toBe(true);
+    expect(hops[0].variantSide).toBe(false);
+    expect(hops[1].ok).toBe(true);
+    expect(hops[1].variantSide).toBe(true);
+  });
+
+  it("throws CG_ROUTE_POOL_MISMATCH when the path shares do not sum to 100", async () => {
     stubFetch(cgRoutes());
     const route = oneHopRoute();
     route[0].percent = 50;
     await expect(
       verifyRouteHops(route, OFFLINE_FIXTURE.nvdaXMint, createCgClient()),
     ).rejects.toMatchObject({ reason: "CG_ROUTE_POOL_MISMATCH" });
+    expect(() => assertRouteTopology(route)).toThrow(/path shares sum to 50/);
   });
 
   it("records CG_ROUTE_POOL_MISMATCH when a hop ammKey is absent from pool data", async () => {
@@ -238,12 +367,56 @@ describe("verifyRouteHops", () => {
   });
 
   it("records CG_ROUTE_POOL_MISMATCH when the pool orientation contradicts the hop mints", async () => {
-    stubFetch(cgRoutes());
-    const route = oneHopRoute();
-    route[0].swapInfo.outputMint = "FxtureWrongMintFxtureWrongMint1111111";
-    const hops = await verifyRouteHops(route, OFFLINE_FIXTURE.nvdaXMint, createCgClient());
+    const pool = readFixture<PoolDocFixture>("pool-hop.json");
+    pool.included[1].attributes.address = "FxtureOtherMintFxtureOtherMint111111111";
+    stubFetch(cgRoutes({}, { status: 200, body: pool }));
+    const hops = await verifyRouteHops(oneHopRoute(), OFFLINE_FIXTURE.nvdaXMint, createCgClient());
     expect(hops[0].ok).toBe(false);
     expect(hops[0].reason).toBe("CG_ROUTE_POOL_MISMATCH");
+  });
+
+  it("throws CG_ROUTE_POOL_MISMATCH when the route does not end at the variant mint", async () => {
+    stubFetch(cgRoutes());
+    const route = [
+      leg(SERIAL_HOP1_AMM_KEY, OFFLINE_FIXTURE.usdcMint, SERIAL_MID_MINT, 100),
+      leg(OFFLINE_FIXTURE.poolAmmKey, SERIAL_MID_MINT, "FxtureWrongMintFxtureWrongMint1111111", 100),
+    ];
+    await expect(
+      verifyRouteHops(route, OFFLINE_FIXTURE.nvdaXMint, createCgClient()),
+    ).rejects.toThrow(/verified variant mint/);
+  });
+});
+
+describe("assertRouteTopology", () => {
+  it("accepts a 50/50 split into two one-leg paths", () => {
+    const route = [
+      leg("FxtureSplitHopAPoolFxtureSplitHopAPool1111", OFFLINE_FIXTURE.usdcMint, OFFLINE_FIXTURE.nvdaXMint, 50),
+      leg("FxtureSplitHopBPoolFxtureSplitHopBPool1111", OFFLINE_FIXTURE.usdcMint, OFFLINE_FIXTURE.nvdaXMint, 50),
+    ];
+    expect(() => assertRouteTopology(route)).not.toThrow();
+  });
+
+  it("rejects a route that does not start at USDC", () => {
+    const route = serialRoute();
+    route[0].swapInfo.inputMint = "FxtureNotUsdcMintFxtureNotUsdcMint1111111";
+    expect(() => assertRouteTopology(route)).toThrow(/not USDC/);
+  });
+
+  it("rejects a serial leg whose percent disagrees with its path share", () => {
+    expect(() => assertRouteTopology(serialRoute(60))).toThrow(/disagrees with the path share/);
+  });
+
+  it("rejects paths that end at different mints", () => {
+    const route = [
+      leg("FxtureSplitHopAPoolFxtureSplitHopAPool1111", OFFLINE_FIXTURE.usdcMint, OFFLINE_FIXTURE.nvdaXMint, 50),
+      leg(
+        "FxtureSplitHopBPoolFxtureSplitHopBPool1111",
+        OFFLINE_FIXTURE.usdcMint,
+        "FxtureWrongMintFxtureWrongMint1111111",
+        50,
+      ),
+    ];
+    expect(() => assertRouteTopology(route)).toThrow(/ends at/);
   });
 });
 
@@ -327,6 +500,8 @@ describe("runGateA (offline fixtures)", () => {
         await readFile(join(root, "catalogue", "nvda", "gate-a.json"), "utf8"),
       );
       expect(nvdaEvidence.pass).toBe(true);
+      expect(nvdaEvidence.mode).toBe("offline-fixtures");
+      expect(nvdaEvidence.jupiter.routingSource).toBe("offline-fixture");
       expect(nvdaEvidence.route.hops[0].ammKey).toBe(OFFLINE_FIXTURE.poolAmmKey);
       expect(nvdaEvidence.trades[OFFLINE_FIXTURE.poolAmmKey].ok).toBe(true);
 
@@ -368,5 +543,175 @@ describe("offlineCgFetch", () => {
     const missing = await fetchImpl("https://pro-api.coingecko.com/api/v3/rwas/does-not-exist");
     expect(missing.ok).toBe(false);
     expect(missing.status).toBe(404);
+  });
+});
+
+describe("runGateA (live guard rails)", () => {
+  it("defaults offline runs to a temp evidence root and stamps fixture mode", async () => {
+    stubFetch(cgRoutes());
+    const result = await runGateA({ offlineFixtures: true });
+    expect(result.pass).toBe(true);
+    expect(result.evidencePath).toBeDefined();
+    expect(result.evidencePath?.startsWith(tmpdir())).toBe(true);
+    try {
+      const day1 = JSON.parse(await readFile(result.evidencePath as string, "utf8"));
+      expect(day1.mode).toBe("offline-fixtures");
+      expect(day1.symbols.NVDA.mode).toBe("offline-fixtures");
+    } finally {
+      // evidencePath is <root>/day-1/gate-a-<date>.json
+      const root = join(result.evidencePath as string, "..", "..");
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("refuses to write offline evidence inside the live evidence tree", async () => {
+    await expect(
+      runGateA({ offlineFixtures: true, evidenceRoot: join("evidence", "offline") }),
+    ).rejects.toThrow(/must not write into the live evidence tree/);
+    expect(existsSync("evidence")).toBe(false);
+  });
+
+  it("fails fast on a missing COINGECKO_API_KEY before any network call", async () => {
+    const fn = stubFetch([]);
+    const root = await mkdtemp(join(tmpdir(), "gate-a-env-"));
+    try {
+      const result = await runGateA({ apiKey: undefined, evidenceRoot: root });
+      expect(result.pass).toBe(false);
+      expect(result.resolution).toContain("COINGECKO_API_KEY");
+      expect(fn).not.toHaveBeenCalled();
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("classifies CoinGecko 5xx transport failures with body detail", async () => {
+    stubFetch([
+      [
+        /\/rwas\/(issuers\/)?list$/,
+        { status: 503, body: { status: { error_code: 503, error_message: "service unavailable" } } },
+      ],
+    ]);
+    const root = await mkdtemp(join(tmpdir(), "gate-a-cg-"));
+    try {
+      const result = await runGateA({ apiKey: "test-key", evidenceRoot: root, backoff: { baseMs: 1 } });
+      expect(result.pass).toBe(false);
+      expect(result.resolution).toContain("CG_PROVIDER_UNAVAILABLE");
+      expect(result.resolution).toContain("coingecko");
+      expect(result.resolution).toContain("503");
+      expect(result.resolution).toContain("service unavailable");
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("labels CoinGecko network failures as CG_PROVIDER_UNAVAILABLE", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        throw new TypeError("fetch failed");
+      }),
+    );
+    const root = await mkdtemp(join(tmpdir(), "gate-a-cg-net-"));
+    try {
+      const result = await runGateA({ apiKey: "test-key", evidenceRoot: root, backoff: { baseMs: 1 } });
+      expect(result.pass).toBe(false);
+      expect(result.resolution).toContain("CG_PROVIDER_UNAVAILABLE");
+      expect(result.resolution).toContain("coingecko network failure");
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("fetchJupiterRoutePlan", () => {
+  const FAST = { backoff: { baseMs: 1 } };
+  const ORDER_URL = /\/swap\/v2\/order/;
+
+  function metisOrder(): Record<string, unknown> {
+    return {
+      mode: "manual",
+      router: "metis",
+      routingSource: "metis",
+      inAmount: "100000000",
+      outAmount: "97854123",
+      routePlan: [oneHopRoute()[0]],
+    };
+  }
+
+  it("sends the keyless ADR-007 query and records the Metis router", async () => {
+    const fn = stubFetch([[ORDER_URL, { status: 200, body: metisOrder() }]]);
+    const summary = await fetchJupiterRoutePlan(OFFLINE_FIXTURE.nvdaXMint, FAST);
+    const [url] = firstFetchCall(fn);
+    expect(new URL(url).href.startsWith("https://api.jup.ag/swap/v2/order")).toBe(true);
+    const params = new URL(url).searchParams;
+    expect(params.get("inputMint")).toBe(OFFLINE_FIXTURE.usdcMint);
+    expect(params.get("outputMint")).toBe(OFFLINE_FIXTURE.nvdaXMint);
+    expect(params.get("amount")).toBe("100000000");
+    expect(params.get("slippageBps")).toBe("50");
+    expect(params.get("excludeRouters")).toBe("jupiterz");
+    expect(["taker", "receiver", "payer"].filter((key) => params.has(key))).toEqual([]);
+    expect(summary.router).toBe("metis");
+    expect(summary.routingSource).toBe("metis");
+    expect(summary.routePlan).toHaveLength(1);
+  });
+
+  it("resolves CG_ROUTE_POOL_MISMATCH naming a non-Metis router winner", async () => {
+    const order = metisOrder();
+    order.router = "dflow";
+    order.routingSource = "dflow";
+    stubFetch([[ORDER_URL, { status: 200, body: order }]]);
+    await expect(fetchJupiterRoutePlan(OFFLINE_FIXTURE.nvdaXMint, FAST)).rejects.toMatchObject({
+      reason: "CG_ROUTE_POOL_MISMATCH",
+    });
+    await expect(fetchJupiterRoutePlan(OFFLINE_FIXTURE.nvdaXMint, FAST)).rejects.toThrow(
+      /routed via dflow/,
+    );
+  });
+
+  it("records routingSource unknown when the payload omits the router", async () => {
+    const order = metisOrder();
+    delete order.router;
+    delete order.routingSource;
+    stubFetch([[ORDER_URL, { status: 200, body: order }]]);
+    const summary = await fetchJupiterRoutePlan(OFFLINE_FIXTURE.nvdaXMint, FAST);
+    expect(summary.router).toBeUndefined();
+    expect(summary.routingSource).toBe("unknown");
+  });
+
+  it("aborts naming Jupiter with status and body error on transport failures", async () => {
+    stubFetch([
+      [ORDER_URL, { status: 400, body: { requestId: "req-1", error: "No route found" } }],
+    ]);
+    await expect(fetchJupiterRoutePlan(OFFLINE_FIXTURE.nvdaXMint, FAST)).rejects.toThrow(
+      /jupiter \/order transport failure: HTTP 400 [\s\S]*No route found[\s\S]*req-1/,
+    );
+  });
+
+  it("aborts naming Jupiter after bounded backoff on a 429", async () => {
+    stubFetch([[ORDER_URL, { status: 429, body: { error: "rate limited" } }]]);
+    await expect(fetchJupiterRoutePlan(OFFLINE_FIXTURE.nvdaXMint, FAST)).rejects.toThrow(
+      /jupiter \/order transport failure: HTTP 429 after bounded backoff/,
+    );
+  });
+
+  it("labels jupiter network failures", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        throw new TypeError("fetch failed");
+      }),
+    );
+    await expect(fetchJupiterRoutePlan(OFFLINE_FIXTURE.nvdaXMint, FAST)).rejects.toThrow(
+      /jupiter \/order network failure: fetch failed/,
+    );
+  });
+
+  it("aborts when the order mode is not manual", async () => {
+    const order = metisOrder();
+    order.mode = "auto";
+    stubFetch([[ORDER_URL, { status: 200, body: order }]]);
+    await expect(fetchJupiterRoutePlan(OFFLINE_FIXTURE.nvdaXMint, FAST)).rejects.toThrow(
+      /jupiter \/order returned mode auto/,
+    );
   });
 });

@@ -11,8 +11,10 @@
  * freshness against the frozen fixture clock. No code path here signs,
  * broadcasts, or touches `/execute` (no-signing invariant, SPEC-BE §2.2).
  */
+import { mkdtempSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { join, resolve, sep } from "node:path";
+import { tmpdir } from "node:os";
 
 import { z } from "zod";
 
@@ -20,6 +22,7 @@ import type { BlockedReason } from "../src/lib/contracts/blocked";
 import { RoutePlanStepSchema } from "../src/lib/contracts/entities";
 import type { RoutePlanStep } from "../src/lib/contracts/entities";
 import { GateHttpError, boundedBackoffFetch, checkpointNow, writeEvidence } from "./gates/lib";
+import type { BackoffOptions } from "./gates/lib";
 
 const JUDGE_ASSET = "NVDA";
 const DEFAULT_CATALOGUE = ["NVDA", "TSLA"];
@@ -149,6 +152,8 @@ export interface CgClient {
 export interface CreateCgClientOptions {
   /** Analyst key; sent as the `x-cg-pro-api-key` header, never logged. */
   apiKey?: string;
+  /** Backoff tuning (test seam); defaults to the gate lib's bounded backoff. */
+  backoff?: BackoffOptions;
 }
 
 export function createCgClient(opts: CreateCgClientOptions = {}): CgClient {
@@ -157,7 +162,18 @@ export function createCgClient(opts: CreateCgClientOptions = {}): CgClient {
     headers["x-cg-pro-api-key"] = opts.apiKey;
   }
   const getJson = async <T>(path: string): Promise<T> => {
-    const res = await boundedBackoffFetch(`${CG_PRO_BASE}${path}`, { headers });
+    let res: Response;
+    try {
+      res = await boundedBackoffFetch(`${CG_PRO_BASE}${path}`, { headers }, opts.backoff);
+    } catch (err) {
+      if (err instanceof GateHttpError) throw err;
+      // Raw network failures from the CoinGecko path are labeled here so the
+      // runner can attribute them; Jupiter labels its own transport failures.
+      throw new GateCheckFailure(
+        "CG_PROVIDER_UNAVAILABLE",
+        `coingecko network failure: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
     return (await res.json()) as T;
   };
   const getJsonOrNull = async <T>(path: string): Promise<T | null> => {
@@ -399,19 +415,29 @@ function includedDexName(pool: PoolResponse): string | undefined {
 }
 
 /**
- * Route-level topology (SPEC-BE §4 step 1): non-empty, route shares sum to
- * 100, amounts non-negative finite numbers, and hops either chain serially
- * or restart from the same source (split routes).
+ * Route-level topology (SPEC-BE §4 step 1: "non-negative and internally
+ * consistent") over Jupiter's flat `routePlan`. Each leg's `percent` is that
+ * leg's share of the total swap (V2 `/order` reference), so the legs of a
+ * serial path each carry the path's share — a two-leg serial route carries
+ * 100 on both legs, which the naive sum-across-legs reading would reject.
+ *
+ * The flat list is grouped into paths: a leg starts a new path when its
+ * `inputMint` equals the route's input mint, otherwise it continues the
+ * previous leg. Constraints: the route starts at USDC (Gate A buys the
+ * variant with USDC), legs within a path chain serially, every path carries
+ * one consistent percent, the path shares sum to 100, and every path ends at
+ * one shared output mint (verified against the variant mint by
+ * {@link verifyRouteHops}).
  */
 export function assertRouteTopology(routePlan: RoutePlanStep[]): void {
   if (routePlan.length === 0) {
     throw new GateCheckFailure("CG_ROUTE_POOL_MISMATCH", "routePlan is empty");
   }
-  const totalPercent = routePlan.reduce((sum, step) => sum + step.percent, 0);
-  if (Math.abs(totalPercent - 100) > 1e-6) {
+  const routeInput = routePlan[0].swapInfo.inputMint;
+  if (routeInput !== USDC_MINT) {
     throw new GateCheckFailure(
       "CG_ROUTE_POOL_MISMATCH",
-      `routePlan percent values sum to ${totalPercent}, not 100`,
+      `route input mint ${routeInput} is not USDC (${USDC_MINT})`,
     );
   }
   routePlan.forEach((step, index) => {
@@ -424,18 +450,59 @@ export function assertRouteTopology(routePlan: RoutePlanStep[]): void {
         );
       }
     }
-    if (index === 0) return;
-    const previous = routePlan[index - 1];
-    const chains =
-      step.swapInfo.inputMint === previous.swapInfo.outputMint ||
-      step.swapInfo.inputMint === previous.swapInfo.inputMint;
-    if (!chains) {
+  });
+
+  const paths: RoutePlanStep[][] = [];
+  for (const step of routePlan) {
+    if (step.swapInfo.inputMint === routeInput) {
+      paths.push([step]);
+    } else if (paths.length > 0) {
+      paths[paths.length - 1].push(step);
+    }
+  }
+  for (const [pathIndex, path] of paths.entries()) {
+    for (let legIndex = 1; legIndex < path.length; legIndex += 1) {
+      const previous = path[legIndex - 1];
+      if (path[legIndex].swapInfo.inputMint !== previous.swapInfo.outputMint) {
+        throw new GateCheckFailure(
+          "CG_ROUTE_POOL_MISMATCH",
+          `path ${pathIndex} leg ${legIndex} inputMint ${path[legIndex].swapInfo.inputMint} does not continue the previous leg's output ${previous.swapInfo.outputMint}`,
+        );
+      }
+    }
+  }
+
+  const shares = paths.map((path) => path[0].percent);
+  for (const [pathIndex, path] of paths.entries()) {
+    for (const [legIndex, leg] of path.entries()) {
+      if (Math.abs(leg.percent - shares[pathIndex]) > 1e-6) {
+        throw new GateCheckFailure(
+          "CG_ROUTE_POOL_MISMATCH",
+          `path ${pathIndex} leg ${legIndex} percent ${leg.percent} disagrees with the path share ${shares[pathIndex]}`,
+        );
+      }
+    }
+  }
+  const shareSum = shares.reduce((sum, share) => sum + share, 0);
+  if (Math.abs(shareSum - 100) > 1e-6) {
+    throw new GateCheckFailure(
+      "CG_ROUTE_POOL_MISMATCH",
+      `path shares sum to ${shareSum}, not 100 (${paths
+        .map((path) => `${path[0].swapInfo.inputMint}→${path[path.length - 1].swapInfo.outputMint}:${path[0].percent}`)
+        .join(", ")})`,
+    );
+  }
+
+  const routeOutput = paths[0][paths[0].length - 1].swapInfo.outputMint;
+  for (const [pathIndex, path] of paths.entries()) {
+    const end = path[path.length - 1].swapInfo.outputMint;
+    if (end !== routeOutput) {
       throw new GateCheckFailure(
         "CG_ROUTE_POOL_MISMATCH",
-        `hop ${index} inputMint ${step.swapInfo.inputMint} neither chains from nor splits the previous hop`,
+        `path ${pathIndex} ends at ${end}, but the route output is ${routeOutput}`,
       );
     }
-  });
+  }
 }
 
 async function verifyHop(step: RoutePlanStep, variantMint: string, cg: CgClient): Promise<HopResult> {
@@ -456,11 +523,11 @@ async function verifyHop(step: RoutePlanStep, variantMint: string, cg: CgClient)
       detail: `pool ${ammKey} did not resolve via pools/{ammKey}`,
     };
   }
-  if (typeof attrs.address === "string" && attrs.address !== ammKey) {
+  if (attrs.address !== ammKey) {
     return {
       ...base,
       reason: "CG_ROUTE_POOL_MISMATCH",
-      detail: `pool address ${attrs.address} does not match requested ammKey ${ammKey}`,
+      detail: `pool document does not carry address ${ammKey} exactly (got ${typeof attrs.address === "string" ? attrs.address : String(attrs.address)})`,
     };
   }
   const baseTokenMint = includedTokenAddress(pool, "base_token");
@@ -578,6 +645,15 @@ export async function verifyRouteHops(
   cg: CgClient,
 ): Promise<HopResult[]> {
   assertRouteTopology(routePlan);
+  // Every path ends at one shared output mint (asserted by the topology
+  // check); the route must terminate at the verified variant mint.
+  const routeOutput = routePlan[routePlan.length - 1].swapInfo.outputMint;
+  if (routeOutput !== variantMint) {
+    throw new GateCheckFailure(
+      "CG_ROUTE_POOL_MISMATCH",
+      `route ends at ${routeOutput}, not the verified variant mint ${variantMint}`,
+    );
+  }
   const hops: HopResult[] = [];
   for (const step of routePlan) {
     hops.push(await verifyHop(step, variantMint, cg));
@@ -657,41 +733,125 @@ export function checkTradeFreshness(trades: TradeEntry[], nowMs: number): Freshn
 // ---------------------------------------------------------------------------
 
 interface JupiterOrderResponse {
-  mode?: string;
-  inAmount?: string;
-  outAmount?: string;
-  routePlan?: RoutePlanStep[];
+  mode?: unknown;
+  router?: unknown;
+  routingSource?: unknown;
+  inAmount?: unknown;
+  outAmount?: unknown;
+  routePlan?: unknown;
 }
 
 export interface JupiterOrderSummary {
   mode?: string;
+  /** Router that won the route (Jupiter `router` response field). */
+  router?: string;
+  /** Jupiter's routing source, else the router, else "unknown". */
+  routingSource?: string;
   inAmount?: string;
   outAmount?: string;
   routePlan: RoutePlanStep[];
 }
 
+export interface JupiterRequestOptions {
+  /** Backoff tuning (test seam); defaults to the gate lib's bounded backoff. */
+  backoff?: BackoffOptions;
+}
+
+/** Extracts Jupiter's `error`/`errorCode`/`requestId` from an error body. */
+function jupiterErrorSummary(body: string): string {
+  try {
+    const parsed = JSON.parse(body) as { error?: unknown; errorCode?: unknown; requestId?: unknown };
+    const parts = [
+      typeof parsed.error === "string" ? parsed.error : undefined,
+      parsed.errorCode !== undefined ? `errorCode=${String(parsed.errorCode)}` : undefined,
+      parsed.requestId !== undefined ? `requestId=${String(parsed.requestId)}` : undefined,
+    ].filter((part) => part !== undefined);
+    if (parts.length > 0) return parts.join("; ");
+  } catch {
+    // non-JSON body — fall through to the raw slice
+  }
+  const trimmed = body.trim();
+  return trimmed.length > 0 ? trimmed.slice(0, 200) : "(empty body)";
+}
+
+/** Extracts CoinGecko's error message from a JSON error body. */
+function errorBodySummary(body: string): string {
+  try {
+    const parsed = JSON.parse(body) as {
+      error?: unknown;
+      status?: { error_message?: unknown; error_code?: unknown };
+    };
+    const parts = [
+      typeof parsed.error === "string" ? parsed.error : undefined,
+      typeof parsed.status?.error_message === "string" ? parsed.status.error_message : undefined,
+    ].filter((part) => part !== undefined);
+    if (parts.length > 0) return parts.join("; ");
+  } catch {
+    // non-JSON body — fall through to the raw slice
+  }
+  const trimmed = body.trim();
+  return trimmed.length > 0 ? trimmed.slice(0, 200) : "(empty body)";
+}
+
 /**
  * Live Jupiter `/order` without a taker (SPEC-BE §3.4/§8 Gate A): USDC →
  * variant mint, $100, `slippageBps=50`, `excludeRouters=jupiterz`. Keyless
- * (B.4 ruling); no `receiver`/`payer`; asserts `mode="manual"`.
+ * (B.4 ruling); no `receiver`/`payer`. Transport failures and a
+ * `mode !== "manual"` response abort the run naming Jupiter with the status
+ * and the body's `error`/`errorCode`; a non-Metis router winner resolves
+ * `CG_ROUTE_POOL_MISMATCH` naming the router (a non-AMM route cannot be
+ * pool-verified).
  */
-export async function fetchJupiterRoutePlan(xstocksMint: string): Promise<JupiterOrderSummary> {
+export async function fetchJupiterRoutePlan(
+  xstocksMint: string,
+  opts: JupiterRequestOptions = {},
+): Promise<JupiterOrderSummary> {
   const url = new URL(`${JUPITER_ORDER_BASE}/order`);
   url.searchParams.set("inputMint", USDC_MINT);
   url.searchParams.set("outputMint", xstocksMint);
   url.searchParams.set("amount", QUOTE_INPUT_BASE_UNITS);
   url.searchParams.set("slippageBps", "50");
   url.searchParams.set("excludeRouters", "jupiterz");
-  const res = await boundedBackoffFetch(url, { headers: { accept: "application/json" } });
-  // Provider payload; the route plan is re-validated against the §3.4 schema.
-  const order = (await res.json()) as JupiterOrderResponse;
+  let order: JupiterOrderResponse;
+  try {
+    const res = await boundedBackoffFetch(
+      url,
+      { headers: { accept: "application/json" } },
+      opts.backoff,
+    );
+    order = (await res.json()) as JupiterOrderResponse;
+  } catch (err) {
+    if (err instanceof GateHttpError) {
+      throw new GateRunAborted(
+        `jupiter /order transport failure: HTTP ${err.status}${err.status === 429 || err.status >= 500 ? " after bounded backoff" : ""} — ${jupiterErrorSummary(err.body)}`,
+      );
+    }
+    throw new GateRunAborted(
+      `jupiter /order network failure: ${err instanceof Error ? err.message : String(err)}`,
+    );
+  }
   if (order.mode !== "manual") {
-    throw new Error(`jupiter /order returned mode ${String(order.mode)}, expected "manual"`);
+    throw new GateRunAborted(
+      `jupiter /order returned mode ${String(order.mode)}, expected "manual"`,
+    );
+  }
+  const router = typeof order.router === "string" && order.router.length > 0 ? order.router : undefined;
+  if (router !== undefined && router.toLowerCase() !== "metis") {
+    throw new GateCheckFailure(
+      "CG_ROUTE_POOL_MISMATCH",
+      `jupiter routed via ${router}; a non-Metis router winner is not an AMM route and cannot be pool-verified`,
+    );
   }
   return {
-    mode: order.mode,
-    inAmount: order.inAmount,
-    outAmount: order.outAmount,
+    mode: typeof order.mode === "string" ? order.mode : undefined,
+    router,
+    routingSource:
+      typeof order.routingSource === "string" && order.routingSource.length > 0
+        ? order.routingSource
+        : (router ?? "unknown"),
+    inAmount: typeof order.inAmount === "string" ? order.inAmount : undefined,
+    outAmount: typeof order.outAmount === "string" ? order.outAmount : undefined,
+    // Provider payload; the route plan is re-validated against the §3.4 schema.
     routePlan: z.array(RoutePlanStepSchema).parse(order.routePlan ?? []),
   };
 }
@@ -757,6 +917,8 @@ export function offlineRoutePlan(xstocksMint: string): RoutePlanStep[] {
 
 export interface JupiterOrderEvidence {
   mode?: string;
+  router?: string;
+  routingSource?: string;
   inAmount?: string;
   outAmount?: string;
   routePlan: RoutePlanStep[];
@@ -764,6 +926,8 @@ export interface JupiterOrderEvidence {
 
 export interface GateASymbolEvidence {
   symbol: string;
+  /** Run mode recorded on the file so fixture evidence can never pass as live. */
+  mode: "live" | "offline-fixtures";
   /** True — the file is only written once the symbol passed checks (1)–(3). */
   pass: boolean;
   rwaId?: string;
@@ -789,10 +953,22 @@ export interface RunGateAOptions {
   /** Catalogue symbols; defaults to the judge asset offline, [NVDA, TSLA] live. */
   symbols?: string[];
   offlineFixtures?: boolean;
-  /** Evidence tree root override (tests write into a temp dir); default `evidence/`. */
+  /**
+   * Evidence tree root override. Live runs default to `evidence/`; offline
+   * runs default to a fresh temp directory and refuse an explicit root inside
+   * the live evidence tree (fixture evidence must never overwrite live
+   * evidence).
+   */
   evidenceRoot?: string;
   /** Freshness evaluation clock override; defaults to frozen fixture time offline, wall clock live. */
   nowMs?: number;
+  /**
+   * Analyst key override. When the option is present it wins over the
+   * environment; live runs abort before any network call when absent.
+   */
+  apiKey?: string;
+  /** Backoff tuning (test seam); defaults to the gate lib's bounded backoff. */
+  backoff?: BackoffOptions;
 }
 
 export interface GateAResult {
@@ -820,19 +996,45 @@ async function writeCatalogueEvidence(
   return path;
 }
 
+const LIVE_EVIDENCE_ROOT = join("evidence");
+
+/** True when `candidate` resolves inside the `treeRoot` tree. */
+function isInsideTree(treeRoot: string, candidate: string): boolean {
+  const rootAbs = resolve(treeRoot);
+  const candidateAbs = resolve(candidate);
+  return candidateAbs === rootAbs || candidateAbs.startsWith(rootAbs + sep);
+}
+
 /**
  * Runs Gate A checks (1)–(3) per SPEC-BE §8: canonical identity for the whole
  * catalogue, then per asset the verified route hops and variant-side trade
  * freshness. Stops at the first failed check with a `resolution` note, writes
  * the day-1 evidence file (NVDA/judge record) and per-symbol catalogue
  * evidence, and reports pass/fail. Never signs or broadcasts anything.
+ *
+ * Throws `GateRunAborted` (no evidence written) when an offline run points at
+ * the live evidence tree.
  */
 export async function runGateA(opts: RunGateAOptions = {}): Promise<GateAResult> {
   const offline = opts.offlineFixtures === true;
   const catalogue = opts.symbols ?? (offline ? [JUDGE_ASSET] : [...DEFAULT_CATALOGUE]);
   const nowMs = opts.nowMs ?? (offline ? FROZEN_FIXTURE_NOW_MS : Date.now());
-  const root = opts.evidenceRoot ?? join("evidence");
-  const cg = createCgClient({ apiKey: offline ? undefined : process.env.COINGECKO_API_KEY });
+  const root =
+    opts.evidenceRoot !== undefined
+      ? opts.evidenceRoot
+      : offline
+        ? mkdtempSync(join(tmpdir(), "gate-a-offline-"))
+        : LIVE_EVIDENCE_ROOT;
+  if (offline && isInsideTree(LIVE_EVIDENCE_ROOT, root)) {
+    throw new GateRunAborted(
+      `offline runs must not write into the live evidence tree (${resolve(root)} is inside ${resolve(LIVE_EVIDENCE_ROOT)}) — pass an evidenceRoot outside it`,
+    );
+  }
+  // `apiKey` present in the options wins even when undefined, so tests can
+  // force the missing-key path regardless of the ambient environment.
+  const apiKey = "apiKey" in opts ? opts.apiKey : process.env.COINGECKO_API_KEY;
+  const keyConfigured = apiKey !== undefined && apiKey.length > 0;
+  const cg = createCgClient({ apiKey: offline ? undefined : apiKey, backoff: opts.backoff });
   const evidence: GateAEvidence = {
     gate: "A",
     description: "Analyst-key route coverage — SPEC-BE §8 Gate A (SPEC-BE §4 checks (1)–(3))",
@@ -847,6 +1049,13 @@ export async function runGateA(opts: RunGateAOptions = {}): Promise<GateAResult>
 
   let resolution: string | undefined;
   try {
+    if (!offline && !keyConfigured) {
+      // Fail fast before any network call: a keyless live run must not go out
+      // and come back as a 401 provider outage.
+      abort(
+        "live Gate A requires COINGECKO_API_KEY (loaded from the checkout's .env by the CLI entry) — set the variable before running without --offline-fixtures",
+      );
+    }
     const identity = await resolveIdentity(catalogue, cg);
     evidence.identity = identity;
     if (!identity.ok) {
@@ -859,11 +1068,16 @@ export async function runGateA(opts: RunGateAOptions = {}): Promise<GateAResult>
       }
       const mint = asset.mint;
       const orderSummary = offline
-        ? ({ mode: "offline-fixture", routePlan: offlineRoutePlan(mint) } satisfies JupiterOrderEvidence)
-        : await fetchJupiterRoutePlan(mint);
+        ? ({
+            mode: "offline-fixture",
+            routingSource: "offline-fixture",
+            routePlan: offlineRoutePlan(mint),
+          } satisfies JupiterOrderEvidence)
+        : await fetchJupiterRoutePlan(mint, { backoff: opts.backoff });
       const hops = await verifyRouteHops(orderSummary.routePlan, mint, cg);
       const symbolEvidence: GateASymbolEvidence = {
         symbol,
+        mode: offline ? "offline-fixtures" : "live",
         pass: false,
         rwaId: asset.rwaId,
         mint,
@@ -895,7 +1109,11 @@ export async function runGateA(opts: RunGateAOptions = {}): Promise<GateAResult>
     if (err instanceof GateRunAborted) resolution = err.resolution;
     else if (err instanceof GateCheckFailure) resolution = `${err.reason}: ${err.message}`;
     else if (err instanceof GateHttpError) {
-      resolution = `CG_PROVIDER_UNAVAILABLE: HTTP ${err.status} after bounded backoff`;
+      // GateHttpError surviving to here originates from the CoinGecko client
+      // (Jupiter labels and wraps its own transport failures).
+      resolution = `CG_PROVIDER_UNAVAILABLE: coingecko transport failure: HTTP ${err.status}${
+        err.status === 429 || err.status >= 500 ? " after bounded backoff" : ""
+      } — ${errorBodySummary(err.body)}`;
     } else {
       resolution = err instanceof Error ? `${err.name}: ${err.message}` : String(err);
     }
@@ -908,16 +1126,22 @@ export async function runGateA(opts: RunGateAOptions = {}): Promise<GateAResult>
 export interface GateACliOptions {
   symbols?: string[];
   offlineFixtures: boolean;
+  evidenceRoot?: string;
 }
 
 export function parseArgs(argv: string[]): GateACliOptions {
   let symbol: string | undefined;
   let offlineFixtures = false;
+  let evidenceRoot: string | undefined;
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === "--symbol") {
       symbol = argv[i + 1];
       if (symbol === undefined) throw new Error("--symbol requires a value");
+      i += 1;
+    } else if (arg === "--evidence-root") {
+      evidenceRoot = argv[i + 1];
+      if (evidenceRoot === undefined) throw new Error("--evidence-root requires a value");
       i += 1;
     } else if (arg === "--offline-fixtures") {
       offlineFixtures = true;
@@ -928,13 +1152,35 @@ export function parseArgs(argv: string[]): GateACliOptions {
   return {
     symbols: symbol === undefined ? undefined : [symbol.toUpperCase()],
     offlineFixtures,
+    evidenceRoot,
   };
 }
 
 export async function main(argv: string[]): Promise<number> {
   const cli = parseArgs(argv);
   if (cli.offlineFixtures) globalThis.fetch = offlineCgFetch();
-  const result = await runGateA({ symbols: cli.symbols, offlineFixtures: cli.offlineFixtures });
+  try {
+    // The checkout's `.env` is a symlink into secret storage; loading is
+    // optional (a missing file is fine), values are never printed or logged.
+    process.loadEnvFile();
+  } catch {
+    // env-file-if-exists semantics; live mode fails fast below if the key is
+    // missing.
+  }
+  let result: GateAResult;
+  try {
+    result = await runGateA({
+      symbols: cli.symbols,
+      offlineFixtures: cli.offlineFixtures,
+      evidenceRoot: cli.evidenceRoot,
+    });
+  } catch (err) {
+    if (err instanceof GateRunAborted) {
+      console.log(`gate A FAIL — ${err.resolution}`);
+      return 1;
+    }
+    throw err;
+  }
   console.log(`gate A ${result.pass ? "PASS" : "FAIL"} — evidence: ${result.evidencePath ?? "(not written)"}`);
   if (result.resolution !== undefined) console.log(`resolution: ${result.resolution}`);
   return result.pass ? 0 : 1;
