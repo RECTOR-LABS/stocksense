@@ -9,7 +9,8 @@
  * (`--offline-fixtures`) serves the sanitized fixtures under
  * `fixtures/providers/coingecko/` through a stub `fetch` and evaluates
  * freshness against the frozen fixture clock. No code path here signs,
- * broadcasts, or touches `/execute` (no-signing invariant, SPEC-BE §2.2).
+ * broadcasts, or touches the Jupiter transaction-execution endpoint
+ * (no-signing invariant, SPEC-BE §2.2).
  */
 import { mkdtempSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";

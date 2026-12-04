@@ -9,7 +9,8 @@ import { DecodedInstructionSchema, RouteHopSchema } from "./entities";
  * blockhash-validity context, expiry — plus route hops, slippage, and fee
  * fields mirrored from the quoted receipt so the preview and receipt numbers
  * can be compared on screen. No key material ever crosses this boundary and
- * no `/execute` or `sendTransaction` exists behind it (SPEC-BE §2.2).
+ * neither the Jupiter order-execution call nor a transaction send exists
+ * behind it (SPEC-BE §2.2).
  */
 export const PreviewSuccessSchema = z.object({
   unsignedTx: z.base64(),

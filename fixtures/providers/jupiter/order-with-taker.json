@@ -1,0 +1,32 @@
+{
+  "description": "Sanitized Jupiter Swap v2 /order response with a funded taker (Gate B offline fixture). Amounts are fixture data; the transaction is an unsigned v0 message over fabricated keys and is never signed or broadcast.",
+  "swapMode": "ExactIn",
+  "inAmount": "100000000",
+  "outAmount": "97854123",
+  "amountWithSlippage": "97854123",
+  "otherAmountThreshold": "97854100",
+  "taker": "HWgropqe86PEQPLJF9pw5S71Atb91SCSFbmcEnv3KfYA",
+  "requestId": "fixture-request-id-order-with-taker",
+  "lastValidBlockHeight": "300000000",
+  "priorityFeeLamports": "100000",
+  "simulationError": null,
+  "mode": "manual",
+  "router": "metis",
+  "routingSource": "metis",
+  "routePlan": [
+    {
+      "swapInfo": {
+        "ammKey": "FxtureAmmKeyFxtureAmmKeyFxtureAmmKey11111",
+        "label": "Raydium CLMM",
+        "inputMint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+        "outputMint": "FxtureNVDaXMintFxtureNVDaXMint11111",
+        "inAmount": "100000000",
+        "outAmount": "97854123"
+      },
+      "percent": 100,
+      "bps": 10000,
+      "usdValue": 100.42
+    }
+  ],
+  "transaction": "AgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAIBBgz1VecYPptQ4P5CWZu+5kX8Gkjgr0MN3J5EjmTxjjgKN/H3uVAYEzbTeDoDk7azTfH5jyT2bQZoywc+BZyDCQfDMk3lVB/e6BYNfA67dKpibHn0tEsT7IVUjEVFd1fr6b3ufRh6u+K4EteHIaPPcvNB/4G9D3M0fSVhwmguYhJx+BmSt0yqLCZj60QSM5rZat7Mi6Iy4W/GYM2zki0od+eTapFJ3kpypO/nV0LLD47gUq81TSh8ODWLzUBnIjzi5vEDBkZv5SEXMv/srbpyw5vnvIzlu8X3EmssQ5s6QAAAAAbd9uHXZaGT2cvhRs7reawctIXtX1s3kTqM9YV+/wCpxvp6877brTo9ZfNqq8l0MbG75MLS9uDkfKYCA0UvXWEwwkjdtz+q/hBlRlNK3x3n8WhJ1L7Ts5B64LngG4SI3wbd9uHudY/eGEJdvORszdq2GvxNg7kNJ/69+SjYoYv8EY4Ekpr9jLtagSCyobUOV2BPVY8Lysv08dg9enLlz77KJfm57kbufZ2iOV1bhs5rIEbV8wDzR41BLwsRmdFlkAUGAAUC4JMEAAYACQNQwwAAAAAAAAcEAggDAAoMAOH1BQAAAAAGCQMCBAEI3q2+7wEAAAAKBAQLBQEKDKsi1QUAAAAABgA="
+}
