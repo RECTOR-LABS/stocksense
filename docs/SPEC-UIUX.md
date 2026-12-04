@@ -254,7 +254,7 @@ One easing (`cubic-bezier(0.16, 1, 0.3, 1)`), transform/opacity only, `prefers-r
 
 ### 12.4 Composition rules
 
-Capped centered container (`max-w-wrapper`); one primary button style; no card-inside-card (nested detail lives in Accordions or the drawer); modals become **drawers on mobile** (vaul grab-handle) automatically — every detail view (issuer terms, evidence tooltip expansion, decoded instruction) is authored once as a dialog/drawer pair. Power-user affordances: ⌘K command palette (jump between stages/assets), kbd chips inside the primary CTA (`hidden md:inline-block`), toggle-group for timeframe switching on the sparkline.
+Capped centered container (`max-w-wrapper`); one primary button style; no card-inside-card (nested detail lives in Accordions or the drawer); modals become **drawers on mobile** (vaul grab-handle) automatically — every detail view (issuer terms, evidence tooltip expansion, decoded instruction) is authored once as a dialog/drawer pair. Power-user affordances: ⌘K command palette (jump between stages/assets) and kbd chips inside the primary CTA (`hidden md:inline-block`). There is deliberately no timeframe switcher: the only sparkline in the product is the optional CoinGecko `/rwas/markets` tokenized-market sparkline (SPEC-FE §1.2), context-labelled and rendered as-is — historical charts of the underlying are an MVP non-goal ([PRD §8](PRD.md)).
 
 ## 13. Eight-state control matrix
 
@@ -265,7 +265,7 @@ The shell state machine (SPEC-FE §1.4) plus its three designed overlay states. 
 | `loading` | Header + skeleton stage | none (CTA area shows shimmer pill) | attribution badges visible | skeletons reserve exact boxes | shimmer; reduced-motion: pulse opacity |
 | `selecting_asset` | Switcher + explanation | "Understand {asset}" on preselected NVDA card | TSLA card, terms link, ⌘K | none displayed | card-selector ring hover; `fade-in-blur` entrance |
 | `analyzing` | Reference/session panel + form panel | "See risks" → "Continue to receipt" | amount input, session pill, diagnostics accordions | reference quote with source chip; premium with delta badge | panel content swap; CategoryBar segments settle |
-| `receipt` | Hero card + evidence table | "Preview unsigned transaction" | "Review issuer terms", **"Do nothing"** (equal weight), ⌘K | full receipt: headline counts up, per-line source chips, CategoryBar all-in split, SparkChart | **signature moment (§15)** |
+| `receipt` | Hero card + evidence table | "Preview unsigned transaction" | "Review issuer terms", **"Do nothing"** (equal weight), ⌘K | full receipt: headline counts up, per-line source chips, CategoryBar all-in split, optional context SparkChart (tokenized-market, CoinGecko) | **signature moment (§15)** |
 | `preview` | Transaction panel + integrity panel | "Start over" | "Review issuer terms"; fixed closing statement pinned | decoded amounts `font-mono tabular-nums` | three-phase preflight progress; statement fades in last |
 | `stale` (signal stale) | current stage + inline banner | "Re-run analysis" (replaces the forward CTA — **forward CTA disabled**) | refresh, terms link | previous values greyed with staleness timestamp | banner slides in; numbers dim |
 | `unavailable` (NVDAon branch) | compare stage, second card | "Open issuer app" (link-out, the only forward action) | terms link | **no premium, no impact, no price** — identity/terms only | card renders with same entrance as verified card |
@@ -289,7 +289,7 @@ On entering `receipt`, the hero card plays a 1.5–2s choreography (skipped unde
 
 1. The headline number (total cash outlay) **counts up** in `font-mono tabular-nums` from $0 to the final value, with the delta badge (all-in premium, e.g. `+1.60%`) settling after the count.
 2. The **CategoryBar** segments (USDC input / network fee) grow to their proportions, each segment's source chip (Jupiter, Solana) popping in with `scale-in`.
-3. The **SparkChart** (30-day reference trend) draws in; the provenance mini-table rows cascade in top-to-bottom, each row right-aligned `tabular-nums` with its per-line evidence chip.
+3. The optional **SparkChart** of the CoinGecko tokenized-market sparkline — labelled as tokenized-market context, never the underlying's reference trend — draws in; the provenance mini-table rows cascade in top-to-bottom, each row right-aligned `tabular-nums` with its per-line evidence chip.
 4. The choreography ends on the pinned closing state — the receipt holds, `asOf`/`expiresAt` visible, and on `/preview` the fixed statement **"Nothing has been signed or sent."** fades in as the last element on the screen.
 
 The moment must survive interruption: any interaction during the choreography completes it instantly to the final state. It is decoration on top of already-correct numbers, never a substitute for them.

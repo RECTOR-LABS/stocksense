@@ -18,7 +18,7 @@ The BE↔FE contract in §4 is **normative**. The UI state machine in §5 is **n
 | UI layer | **shadcn/ui** (new-york-v4 registry, copy-in components, MIT) over **Radix UI** primitives + **Tailwind CSS v4** (CSS-first `@theme inline`, semantic OKLCH tokens, class dark mode via `@custom-variant dark`) + **Recharts** via the shadcn `chart.tsx` wrapper and hand-rolled Tailwind micro-viz (CategoryBar, SparkChart). `motion` (framer) for layout/grid-morph animation; `vaul` for mobile drawers; `sonner` toasts; `cmdk` command palette; `lucide-react` icons (never emoji as icons). `next/font` for Inter (UI) + a self-hosted display face |
 | Client provider SDKs | None. Zero provider calls originate in the browser |
 | Validation/contracts | Zod schemas shared FE/BE (`Receipt`, `BlockedReceipt`, `Session`, `NumericField`) — one source of truth drives the API contract, runtime validation, and tests |
-| State | Minimal client state only (§3); no global store |
+| State | One persisted shell store (§3, §1.4); no other global state |
 | Deployment target | Vercel (single-instance serverless is an accepted hackathon assumption; production migrates the queue/store, not the UI boundary) |
 
 **Secrets rule:** no `NEXT_PUBLIC_*` variable ever carries a provider key. All provider traffic flows through route handlers (`/api/*`), which are the only consumers of `.env` credentials.
@@ -38,6 +38,8 @@ One token file (`app/globals.css`) owns every color, radius, shadow, and animati
 
 Values are re-expressed in our own `@theme` block (see [DESIGN-ADR](DESIGN-ADR.md) ADR-012 for provenance and license discipline).
 
+**Token vocabulary — one system.** The 3-tier semantic axis of [SPEC-UIUX §12.1](SPEC-UIUX.md) (bg / border / content × muted / subtle / default / emphasis / inverted, plus status pairs) is declared in the same token file, and the shadcn base tokens above are defined as mappings onto it — e.g. `--background: var(--bg-default)`, `--card: var(--bg-muted)`, `--border: var(--border-default)`, `--input: var(--border-default)`, `--ring: var(--border-emphasis)`, `--muted-foreground: var(--content-subtle)`, `--foreground: var(--content-emphasis)`. Both names resolve through `@theme inline`; the axis names are canonical for new components and all spec prose (`ring-border-subtle`, `focus-visible:border-emphasis`).
+
 ### 1.2 Component inventory (copy-in under `src/components/ui/`)
 
 | Screen | Components |
@@ -46,7 +48,7 @@ Values are re-expressed in our own `@theme` block (see [DESIGN-ADR](DESIGN-ADR.m
 | `/compare` | `Card` pair, `Badge` (status deltas, quote availability), `CopyButton` on the mint, `DataSourceBadge` (§6.2), `Accordion` for terms detail, `Tooltip` for timestamps, modal→drawer detail view (`Dialog` desktop / `vaul` drawer mobile with grab handle) |
 | `/amount` | `Field`/`FieldGroup` form (USD input, `$` prefix, `aria-describedby`), `SessionPill` (§6.3), `CategoryBar` (cost buckets), `Skeleton` quote placeholders, `Badge` session banner |
 | `/risks` | `Accordion` (five risk groups with "learn more" disclosures), `Badge` for verified onchain findings |
-| `/receipt` | Receipt hero `Card` (`text-3xl font-mono tabular-nums` headline + delta `Badge` + `SparkChart` 30-day trend), provenance mini-`Table` (right-aligned `tabular-nums`, per-line source chips), `CategoryBar` all-in split, `Button` trio (equal weight, "Do nothing" included), `sonner` toast on refresh |
+| `/receipt` | Receipt hero `Card` (`text-3xl font-mono tabular-nums` headline + delta `Badge` + optional `SparkChart` of the CoinGecko `/rwas/markets` sparkline, labelled tokenized-market context — never presented as the underlying's reference trend; no timeframe switcher), provenance mini-`Table` (right-aligned `tabular-nums`, per-line source chips), `CategoryBar` all-in split, `Button` trio (equal weight, "Do nothing" included), `sonner` toast on refresh |
 | `/preview` | `Table` decoded instructions, `Accordion` route hops, `Progress` three-phase preflight, `Alert` for warnings, fixed closing statement component |
 | Global | `Toaster` (sonner, bottom-center, `toast.promise` on every mutation), `CommandMenu` (⌘K via cmdk), `Skeleton` primitives, `Alert`, `Tooltip` |
 
@@ -68,7 +70,7 @@ loading → selecting_asset → analyzing → receipt → preview
                  ↑______________________|  (restart / asset switch)
 ```
 
-`analyzing` covers `/amount` + `/risks` (the same composition, panel content swapped); the five FE difficult-state families (`stale-reference`, `session-*`, NVDAon unavailable, blocked, transport-error) render as overlay/inline states within the current stage, never as separate pages. Implementation, modeled on cal.com's Booker:
+`analyzing` covers `/compare` + `/amount` + `/risks` (the same composition, panel content swapped); `/terms` never occupies a stage — it renders as the modal/drawer overlay pair (§1.2) from any stage. The FE difficult-state families (`stale-reference`, `session-*`, NVDAon unavailable, blocked, transport-error) render as overlay/inline states within the current stage, never as separate pages. Implementation, modeled on cal.com's Booker:
 
 - Each region of the composition is placed by a `<StageSection area="…">` placement component with a static `gridAreaClassNameMap` (literal classes so Tailwind sees them); per-state `gridTemplateAreas`/`Columns`/`Rows` live in one config table keyed by `stage × viewport`.
 - Stage transitions animate `gridTemplateAreas` (and `grid-template-columns/rows`) with `motion` layout animation; `prefers-reduced-motion` (or `forced-colors`) skips animation entirely — the composition snaps.
@@ -104,7 +106,7 @@ loading → selecting_asset → analyzing → receipt → preview
 
 ## 3. State management
 
-The product is a server-first read flow; client state is deliberately tiny — one persisted shell store (§1.5) plus per-receipt client values:
+The product is a server-first read flow; client state is deliberately tiny — one persisted shell store (§1.4) plus per-receipt client values:
 
 | State | Type | Notes |
 |---|---|---|

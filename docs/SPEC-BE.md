@@ -502,4 +502,4 @@ JSONL fixture/evidence store in-repo for the slice (signed source manifest per c
 | Queue | In-memory token bucket (24+6/min Jupiter budget) | Upstash Redis-backed durable queue (C14) |
 | Persistence | JSONL fixture/evidence store in-repo | Neon Postgres for receipts/evidence (C19) |
 | Testing | Vitest (known-answer + contract tests incl. `network=Solana` case sensitivity and status-endpoint rejects); Playwright scripts recording failure-path evidence for README/video | Continuous CI + observability (C19) |
-| UI | React 19 + Tailwind v4, minimal shadcn/ui; no chart library beyond an optional sparkline; `next/font`; no client-side provider SDKs | Same |
+| UI | React 19 + Tailwind CSS v4 (`@theme inline`, OKLCH tokens) + shadcn/ui (new-york-v4, copy-in) over Radix UI; Recharts via the shadcn chart wrapper + hand-rolled micro-viz; motion, vaul, sonner, cmdk, lucide-react; `next/font`; no client-side provider SDKs (ADR-012, SPEC-FE §1) | Same |
