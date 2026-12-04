@@ -57,10 +57,11 @@ StockSense is a pre-signing decision tool: one screen that produces, for the use
 - a plain-language conclusion such as "comparison available," "reference market closed," "quote unavailable," "asset not supported," or "preview blocked."
 
 The differentiator triad, which no reference product combines:
-
 1. **A user-sized, all-in decision receipt** — every number source-linked, with the premium computed from total cash outlay against the fresh reference value at the user's own amount.
 2. **An unsigned Solana preview** — the decoded transaction with every route hop verified through CoinGecko, simulated without broadcasting, ending in the fixed statement "Nothing has been signed or sent."
 3. **Honest failure states** — exact machine reasons (`CG_STALE_TRADE`, `ONCHAIN_PAUSED`, …) rendered as what failed, why it matters, and one safe next action. No fabricated fallbacks, ever.
+
+**UI goal line — world-class, not adequate.** The interface is itself a judged artifact in a 58-submission field: it is specified at a production-ready, maximum-ceiling bar on the adopted design system — **shadcn/ui (new-york-v4) + Tailwind CSS v4 + Radix UI** — with the design language, state machine, and signature moment defined in [SPEC-UIUX §12–16](SPEC-UIUX.md) and [SPEC-FE §1](SPEC-FE.md). A consumer decision tool competing on trust must *look* like the most trustworthy tab open: semantic-token discipline in both themes, a morphing one-composition flow (cal.com Booker model), the receipt assembling itself with per-line provenance, and designed loading/empty/stale/unavailable/blocked states as first-class moments. "Functional enough for a demo" is a failure of the brief.
 
 **The binding mandatory judge path (Phase 0, frozen):**
 
@@ -200,6 +201,8 @@ Also in Phase 1 (additive surface, judge path untouched): saved/shareable receip
 **Non-goals for the MVP** (may be revisited only via the phase table above, never to redefine completion of the judge path): SPY and the six-variant catalogue beyond the configured default `[NVDA, TSLA]` (ADR-011 defines the in-slice catalogue and its per-asset gate); top-holder/concentration analysis and pool-trade analysis beyond the minimum NVDAx evidence; Ondo API-key/multiplier/quote integration; devnet signing, test-token transfers, mainnet signing, broadcasting (the preview is unsigned for every catalogue asset); portfolio tracking, PnL, alerts, watchlists, historical charts, screeners; fiat onboarding, KYC, custody, redemption processing; pre-IPO tokens, perpetuals, prediction markets, non-Solana chains, issuers without a passed gate; full historical corporate-action accounting; post-MVP stretch work presented as a requirement.
 
 **Anti-goals:** no arbitrage framing (an onchain wallet cannot simultaneously sell the underlying share to capture a premium); no raw-token-equals-one-share assumption and no second application of the dividend multiplier; no last-trade price presented as an executable buy/sell price; no Ondo pool premium when the meaningful price is an issuer-generated quote; no silent substitution of a different RWA ID, issuer, ticker, or mint; no fabricated reference price, quote, devnet xStock, corporate-action adjustment, or API availability; no bypass of issuer KYC, regional restrictions, whitelists, transfer hooks, or trading pauses; no LLM-generated numerical result or unsourced risk statement (templates are deterministic and reviewed; LLM text is optional explanation, never a source of fact); no vague "manual review" gate and no optional-region-versus-disabled-preview contradiction.
+
+**Non-goal — minimal framing.** "Ship the receipts as a plain unstyled form and add polish later" is explicitly rejected: the UI bar in §3 is part of the product definition, not a stretch goal. Equally rejected is the opposite failure — decorative polish that outruns honesty (animation substituting for data, invented metrics, marketing gradients). The bar is production-craft on the adopted design system in service of the trust story, defined in [SPEC-UIUX §12–16](SPEC-UIUX.md).
 
 ---
 

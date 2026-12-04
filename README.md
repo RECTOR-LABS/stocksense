@@ -6,6 +6,8 @@ StockSense answers one question before a person signs a swap into a tokenized st
 
 **Status: documentation baseline only — no code yet.** This repository currently contains the design and specification package for the build. Implementation starts after design approval and the Day-1 gates (see [Runbook](#runbook)).
 
+**Planned stack:** Next.js 15 (App Router, React 19, TypeScript) · **shadcn/ui (new-york-v4 registry) over Radix UI primitives** · **Tailwind CSS v4** (CSS-first `@theme inline`, semantic OKLCH tokens, class dark mode) · Recharts via the shadcn chart wrapper · motion, vaul, sonner, cmdk, lucide-react. The design language — semantic tokens, motion vocabulary, the morphing single-composition flow, and the self-assembling decision receipt — is adopted from the studied designs of dub (AGPL — patterns and values only, no source copied), cal.com (MIT), and Tremor Raw / shadcn (Apache-2.0 / MIT, copy-in with headers); provenance and license discipline in [docs/DESIGN-ADR.md ADR-012](docs/DESIGN-ADR.md) and [docs/SPEC-UIUX.md §12–16](docs/SPEC-UIUX.md).
+
 **Design of record:** the StockSense design SPEC at `~/.local/handoffs/long-tail-hackathon/artifacts/long-tail-spec-stocksense.md` (evidence cutoff 2026-12-02), as refined by the deep review of 2026-12-04. The docs below are the authoritative, standalone expression of that design for this repository.
 
 ---

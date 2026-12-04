@@ -15,13 +15,74 @@ The BE↔FE contract in §4 is **normative**. The UI state machine in §5 is **n
 |---|---|
 | Framework | Next.js 15 (App Router, TypeScript) |
 | Rendering | Server Components fetch via server-only route handlers; the browser never sees provider secrets |
-| UI layer | React 19 + Tailwind v4, minimal shadcn/ui; `next/font`; no chart library beyond an optional sparkline |
+| UI layer | **shadcn/ui** (new-york-v4 registry, copy-in components, MIT) over **Radix UI** primitives + **Tailwind CSS v4** (CSS-first `@theme inline`, semantic OKLCH tokens, class dark mode via `@custom-variant dark`) + **Recharts** via the shadcn `chart.tsx` wrapper and hand-rolled Tailwind micro-viz (CategoryBar, SparkChart). `motion` (framer) for layout/grid-morph animation; `vaul` for mobile drawers; `sonner` toasts; `cmdk` command palette; `lucide-react` icons (never emoji as icons). `next/font` for Inter (UI) + a self-hosted display face |
 | Client provider SDKs | None. Zero provider calls originate in the browser |
 | Validation/contracts | Zod schemas shared FE/BE (`Receipt`, `BlockedReceipt`, `Session`, `NumericField`) — one source of truth drives the API contract, runtime validation, and tests |
 | State | Minimal client state only (§3); no global store |
 | Deployment target | Vercel (single-instance serverless is an accepted hackathon assumption; production migrates the queue/store, not the UI boundary) |
 
 **Secrets rule:** no `NEXT_PUBLIC_*` variable ever carries a provider key. All provider traffic flows through route handlers (`/api/*`), which are the only consumers of `.env` credentials.
+
+### 1.1 Design tokens (normative)
+
+One token file (`app/globals.css`) owns every color, radius, shadow, and animation. Tokens are OKLCH CSS custom properties declared under `:root` and `.dark`, exposed through Tailwind v4 `@theme inline { --color-*: var(--*); }`, with class dark mode via `@custom-variant dark (&:is(.dark *))`. **Every color/font in every component goes through a declared token — raw color utilities (`bg-neutral-500`, `text-blue-600`) are banned outside the token file and chart series recipes.**
+
+| Token group | Values |
+|---|---|
+| Neutral surfaces | `--background`, `--card`, `--popover`, `--muted`, `--accent`, `--secondary`, `--primary` (+ `*-foreground` pairs) |
+| Structure | `--border`, `--input`, `--ring` |
+| Status | `--success`, `--warning`, `--attention`, `--destructive` (+ subtle/emphasis background pairs) |
+| Data series | `--chart-1` … `--chart-5` (shadcn defaults, re-picked for light/dark AA) |
+| Radii | `--radius` base 10px; buttons/inputs `rounded-[10px]`, cards `rounded-xl`/`rounded-2xl`, toasts forced to 10px |
+| Motion | `--ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1)`; named keyframes `scale-in`, `fade-in`, `fade-in-blur`, `slide-*-fade` (2px offsets), `spinner`, `shimmer` |
+
+Values are re-expressed in our own `@theme` block (see [DESIGN-ADR](DESIGN-ADR.md) ADR-012 for provenance and license discipline).
+
+### 1.2 Component inventory (copy-in under `src/components/ui/`)
+
+| Screen | Components |
+|---|---|
+| `/` (selecting_asset) | `CardSelector` (two catalogue cards, NVDA preselected), `Button` (cva: primary/secondary/outline), `Kbd` shortcut chips, `EmptyState` pattern (unused by default — catalogue is never empty) |
+| `/compare` | `Card` pair, `Badge` (status deltas, quote availability), `CopyButton` on the mint, `DataSourceBadge` (§6.2), `Accordion` for terms detail, `Tooltip` for timestamps, modal→drawer detail view (`Dialog` desktop / `vaul` drawer mobile with grab handle) |
+| `/amount` | `Field`/`FieldGroup` form (USD input, `$` prefix, `aria-describedby`), `SessionPill` (§6.3), `CategoryBar` (cost buckets), `Skeleton` quote placeholders, `Badge` session banner |
+| `/risks` | `Accordion` (five risk groups with "learn more" disclosures), `Badge` for verified onchain findings |
+| `/receipt` | Receipt hero `Card` (`text-3xl font-mono tabular-nums` headline + delta `Badge` + `SparkChart` 30-day trend), provenance mini-`Table` (right-aligned `tabular-nums`, per-line source chips), `CategoryBar` all-in split, `Button` trio (equal weight, "Do nothing" included), `sonner` toast on refresh |
+| `/preview` | `Table` decoded instructions, `Accordion` route hops, `Progress` three-phase preflight, `Alert` for warnings, fixed closing statement component |
+| Global | `Toaster` (sonner, bottom-center, `toast.promise` on every mutation), `CommandMenu` (⌘K via cmdk), `Skeleton` primitives, `Alert`, `Tooltip` |
+
+Chart micro-viz (`CategoryBar`, `SparkChart`) is hand-rolled Tailwind DOM or the shadcn `chart.tsx` + Recharts composition — no other chart library.
+
+### 1.3 Motion conventions (normative)
+
+- Single spring-ish easing everywhere: `cubic-bezier(0.16, 1, 0.3, 1)` (ease-out-expo), durations 150–400ms.
+- **Only `transform` and `opacity` animate.** `transition: all` is banned; width/height/top/left never animate (the grid-morph animates `grid-template-*` explicitly, which is the one sanctioned layout animation, always with a reduced-motion bypass).
+- Named entrances: `fade-in-blur 0.5s` (blur 4px→0) on screen/hero entrances; `scale-in 0.2s` on dialogs; `slide-*-fade 0.4s` with 2px offsets on popovers/tooltips; skeletons use `shimmer`/`pulse` only.
+- Every animation declares a `prefers-reduced-motion: reduce` fallback (opacity-only or none). Motion is never essential: no state is communicated by animation alone.
+
+### 1.4 Shell state machine and grid-morph contract (normative)
+
+The seven routes (§2) render inside ONE persistent CSS-grid composition. The shell state machine — persisted in the store of §3 — is:
+
+```text
+loading → selecting_asset → analyzing → receipt → preview
+                 ↑______________________|  (restart / asset switch)
+```
+
+`analyzing` covers `/amount` + `/risks` (the same composition, panel content swapped); the five FE difficult-state families (`stale-reference`, `session-*`, NVDAon unavailable, blocked, transport-error) render as overlay/inline states within the current stage, never as separate pages. Implementation, modeled on cal.com's Booker:
+
+- Each region of the composition is placed by a `<StageSection area="…">` placement component with a static `gridAreaClassNameMap` (literal classes so Tailwind sees them); per-state `gridTemplateAreas`/`Columns`/`Rows` live in one config table keyed by `stage × viewport`.
+- Stage transitions animate `gridTemplateAreas` (and `grid-template-columns/rows`) with `motion` layout animation; `prefers-reduced-motion` (or `forced-colors`) skips animation entirely — the composition snaps.
+- Nothing unmounts between stages: panels morph; per-stage skeletons (§7) reserve the exact boxes so no layout shift occurs.
+- Routes remain the URL truth (shareable, testable); the store rehydrates `stage` from the route on load and on navigation. The machine never advances past a blocked state.
+
+### 1.5 Accessibility and anti-slop floor (binding, verified in CI)
+
+- `:focus-visible` ring on every interactive element; visible focus never removed.
+- WCAG AA contrast (4.5:1 text / 3:1 large + UI) in light **and** dark; verified per token pair, not per screenshot.
+- One primary button style (cva `primary`); "Do nothing" and "Review issuer terms" are `secondary`/`outline` of equal prominence.
+- No card-inside-card; no purple-blue gradients; no tracked-caps labels; no invented metrics or testimonials; Lucide icons only — never emoji as icons.
+- Designed loading (skeleton reserving exact boxes), empty (EmptyState pattern), and error (§7 table + copy deck) states are first-class moments on every surface — never a bare spinner or unexplained zero.
+
 
 ---
 
@@ -43,7 +104,7 @@ The BE↔FE contract in §4 is **normative**. The UI state machine in §5 is **n
 
 ## 3. State management
 
-The product is a server-first read flow; client state is deliberately tiny:
+The product is a server-first read flow; client state is deliberately tiny — one persisted shell store (§1.5) plus per-receipt client values:
 
 | State | Type | Notes |
 |---|---|---|
@@ -54,7 +115,7 @@ The product is a server-first read flow; client state is deliberately tiny:
 | `copy deck` | static | All strings from the copy deck (SPEC-UIUX §5); no ad-hoc UI strings |
 | derived status | client | `loading | ok | blocked | stale | expired | error` per §5 |
 
-No Redux/Zustand. Server state is fetched per request; the receipt is the unit of client-side continuity. Receipts may be persisted locally (content-hashed, 24h) but the UI treats a local receipt as stale unless `expiresAt` is in the future.
+One small persisted store holds the shell state machine and its inputs (`stage`, `selectedAsset`, `amountUsd`, `receiptId`/`expiresAt`); everything else stays the per-request/per-receipt values above. Receipts may be persisted locally (content-hashed, 24h) but the UI treats a local receipt as stale unless `expiresAt` is in the future.
 
 ---
 

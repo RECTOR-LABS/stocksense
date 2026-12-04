@@ -224,3 +224,80 @@ Additional acceptance: ≥80% unassisted completion; median stock-to-receipt ≤
 | 2:40–3:00 | Evidence close | Region decision, CoinGecko/GeckoTerminal and issuer/source links, test summary, README, limitations |
 
 **Recording rules:** the demo must not splice a failed live comparison into an apparent success. If live inputs fail, show the real failure state; use a labelled recorded fixture for arithmetic explanation only. The differentiation triad (receipt + preview + failure states) is on screen within the first 15 seconds — in a 58-submission field, clones of the page's idea #5 will look like directories and premium tables; this demo must not.
+
+---
+
+## 12. Design language (adopted system, production bar)
+
+The UI is built on one adopted design system — **shadcn/ui (new-york-v4 registry) + Tailwind CSS v4 (CSS-first `@theme inline`) + Radix UI primitives** — raised to a world-class consumer bar, not a default-theme pass. This section is the design-language contract; [SPEC-FE §1.1–1.5](SPEC-FE.md) is its implementation contract. Full provenance and license discipline: [DESIGN-ADR ADR-012](DESIGN-ADR.md).
+
+**References (read 2026-12-04):** dub's 3-tier semantic scale, motion vocabulary (`fade-in-blur`, spring ease-out-expo), modal→drawer duality, card-selector rows, status scale, skeleton placeholders, and kbd-chip shortcuts (`design-reference-dub`); cal.com's Booker multi-step state machine over one CSS-grid composition that morphs, WizardForm step scaffolding, EmptyScreen, and the "slot lost" honesty pattern (`design-reference-cal`); Tremor Raw + shadcn charts' receipt-hero anatomy, CategoryBar, SparkChart, delta badges, tabular-nums, and provenance table discipline (`design-reference-data`).
+
+### 12.1 Semantic tokens
+
+Every color is a declared OKLCH CSS variable exposed through `@theme inline`, class dark mode via `@custom-variant dark`. The scale is three-tier per axis (background / border / content × muted / subtle / default / emphasis / inverted), plus status hues (success, warning, attention, destructive) in subtle-background + emphasis-content pairs, plus `--chart-1..5` for data series. Consequences, binding:
+
+- No component contains a `dark:` override for a semantic color — the `.dark` class swaps the token set and components follow.
+- Raw color utilities are banned outside the token file and chart series recipes (Tremor-style `-500`-tone recipes copied in with Apache-2.0 headers retained).
+- Brand is black/white inversion (dub's model): the primary button is inverted chrome; status color lives only in badges, banners, and data, never in large surfaces. No purple-blue gradients anywhere.
+
+### 12.2 Typography, radii, shadows
+
+- **Inter** for all UI text via `next/font`; one open-licensed display face for the entry headline and receipt hero only (never Cal Sans — its licensing is cal.com brand-specific). Body `text-sm`; hierarchy from the content-emphasis token scale, not font-size inflation. `text-xs` for dense labels and `<kbd>` chips.
+- **`tabular-nums` on every numeric value**, `font-mono` on the receipt headline, raw token amounts, and decoded instruction amounts. Values right-aligned, labels left.
+- Radii: 10px base (buttons, inputs, toasts), `rounded-xl`/`rounded-2xl` cards and dialogs, 10px-top drawers.
+- Shadows minimal: `shadow-xs` resting cards, `shadow-xl` modals only. The hover affordance is a **soft ring** (`hover:ring-4 ring-border-subtle`), never a shadow jump; focus is `focus-visible:border-emphasis` + ring.
+
+### 12.3 Motion vocabulary
+
+One easing (`cubic-bezier(0.16, 1, 0.3, 1)`), transform/opacity only, `prefers-reduced-motion` fallback on everything (SPEC-FE §1.3). The state-machine transitions get the named vocabulary: stage changes morph the grid with layout animation; `fade-in-blur` on new-stage content entrances; `scale-in` on dialogs; `slide-*-fade` (2px) on tooltips/popovers; skeletons shimmer in place. Motion never carries state alone (§9).
+
+### 12.4 Composition rules
+
+Capped centered container (`max-w-wrapper`); one primary button style; no card-inside-card (nested detail lives in Accordions or the drawer); modals become **drawers on mobile** (vaul grab-handle) automatically — every detail view (issuer terms, evidence tooltip expansion, decoded instruction) is authored once as a dialog/drawer pair. Power-user affordances: ⌘K command palette (jump between stages/assets), kbd chips inside the primary CTA (`hidden md:inline-block`), toggle-group for timeframe switching on the sparkline.
+
+## 13. Eight-state control matrix
+
+The shell state machine (SPEC-FE §1.4) plus its three designed overlay states. Every stage renders the same controls with stage-appropriate prominence; "Do nothing" remains reachable from `receipt` and `preview`.
+
+| State | Composition (grid areas) | Primary control | Secondary controls | Numbers | Motion |
+|---|---|---|---|---|---|
+| `loading` | Header + skeleton stage | none (CTA area shows shimmer pill) | attribution badges visible | skeletons reserve exact boxes | shimmer; reduced-motion: pulse opacity |
+| `selecting_asset` | Switcher + explanation | "Understand {asset}" on preselected NVDA card | TSLA card, terms link, ⌘K | none displayed | card-selector ring hover; `fade-in-blur` entrance |
+| `analyzing` | Reference/session panel + form panel | "See risks" → "Continue to receipt" | amount input, session pill, diagnostics accordions | reference quote with source chip; premium with delta badge | panel content swap; CategoryBar segments settle |
+| `receipt` | Hero card + evidence table | "Preview unsigned transaction" | "Review issuer terms", **"Do nothing"** (equal weight), ⌘K | full receipt: headline counts up, per-line source chips, CategoryBar all-in split, SparkChart | **signature moment (§15)** |
+| `preview` | Transaction panel + integrity panel | "Start over" | "Review issuer terms"; fixed closing statement pinned | decoded amounts `font-mono tabular-nums` | three-phase preflight progress; statement fades in last |
+| `stale` (signal stale) | current stage + inline banner | "Re-run analysis" (replaces the forward CTA — **forward CTA disabled**) | refresh, terms link | previous values greyed with staleness timestamp | banner slides in; numbers dim |
+| `unavailable` (NVDAon branch) | compare stage, second card | "Open issuer app" (link-out, the only forward action) | terms link | **no premium, no impact, no price** — identity/terms only | card renders with same entrance as verified card |
+| `blocked` | full-stage block screen | the one safe next action (copy deck §5.4) | "Review issuer terms" | detail fields shown verbatim (ammKey, balances, timestamps) | block screen replaces stage; no dismiss |
+
+The `stale` row is the adopted "slot lost" honesty pattern: when `expiresAt` passes or the reference goes stale, the forward CTA disables and an explicit "signal stale — re-run analysis" state appears. Numbers are never silently swapped (SPEC-FE §4.4); `unavailable` and `blocked` are designed moments (§14), not error styling.
+
+## 14. Designed states per surface
+
+Loading, empty, error are first-class moments on every surface (SPEC-FE §7 gives the surface table; this section gives the design).
+
+- **Loading:** `Skeleton` components reserve the exact final boxes (hero card aspect, evidence-table rows, chart frame) — no layout shift, no bare spinner. During the CoinGecko gate phase the composer skeleton shows queue-aware copy ("checking route pools…") with provider attribution already visible.
+- **Empty:** the catalogue switcher is deliberately never a directory, so the only empty-adjacent moment is `unsupported-asset`, which renders the EmptyState pattern (icon tile, plain title, "verified alternatives" list) — not an error.
+- **The NVDAon quote-unavailable branch is a designed success moment, not a failure:** the identity/terms card renders with the same entrance animation and card anatomy as the verified xStocks card, with the explanation copy as its content and the issuer-app link as its single forward action. No error styling, no disabled grey card.
+- **`stale`:** inline banner + disabled forward CTA per §13; the receipt keeps rendering with dimmed values and explicit timestamps — a reading user is never surprised by a silent swap.
+- **`blocked`:** full-stage block screens with the three-part copy deck entry (what failed / why it matters / one safe next action) and verbatim detail fields. Transport failures render the generic `transport-error` state, never disguised as a domain block.
+
+## 15. Signature moment: the receipt assembling itself
+
+On entering `receipt`, the hero card plays a 1.5–2s choreography (skipped under reduced motion — the final state renders immediately):
+
+1. The headline number (total cash outlay) **counts up** in `font-mono tabular-nums` from $0 to the final value, with the delta badge (all-in premium, e.g. `+1.60%`) settling after the count.
+2. The **CategoryBar** segments (USDC input / network fee) grow to their proportions, each segment's source chip (Jupiter, Solana) popping in with `scale-in`.
+3. The **SparkChart** (30-day reference trend) draws in; the provenance mini-table rows cascade in top-to-bottom, each row right-aligned `tabular-nums` with its per-line evidence chip.
+4. The choreography ends on the pinned closing state — the receipt holds, `asOf`/`expiresAt` visible, and on `/preview` the fixed statement **"Nothing has been signed or sent."** fades in as the last element on the screen.
+
+The moment must survive interruption: any interaction during the choreography completes it instantly to the final state. It is decoration on top of already-correct numbers, never a substitute for them.
+
+## 16. License discipline (design sources)
+
+- **shadcn/ui (MIT)** and **Radix UI (MIT)**: copied-in components are permitted as-is.
+- **Tremor Raw (Apache-2.0)**: copied-in files permitted with the `// Tremor … [vN]` attribution headers retained and a LICENSE mention.
+- **dub (AGPL-3.0-or-later)** and **cal.com historical AGPL tree**: token *values*, naming schemes, component APIs, motion vocabulary, and UX patterns are adopted as facts and re-expressed in our own `@theme` block and our own components. **No source file is copied from either** — not a single TSX/TS/CSS file, not a line-for-line `themes.css` port.
+- No Cal Sans font, no dub/cal branding, logos, or product copy.
+
