@@ -262,21 +262,6 @@ export type OnchainPauseEvidence = z.infer<typeof OnchainPauseEvidenceSchema>;
  * slot, freshness window, assumptions, shortfall when insufficient.
  */
 export const PreflightRecordSchema = z.object({
-  takerHash: z.string().min(1),
-  displayTaker: z.string().min(1),
-  usdc: z.object({
-    requiredBase: z.string().min(1),
-    actualBase: z.string().min(1),
-  }),
-  sol: z.object({
-    requiredLamports: z.string().min(1),
-    actualLamports: z.string().min(1),
-  }),
-  ataExists: z.boolean(),
-  slot: z.number().int().nonnegative(),
-  checkedAt: z.iso.datetime(),
-  freshUntil: z.iso.datetime(),
-  assumptions: z.array(z.string()),
   sufficient: z.boolean(),
   shortfall: z
     .object({
@@ -284,7 +269,17 @@ export const PreflightRecordSchema = z.object({
       solLamports: z.string().min(1),
     })
     .optional(),
-  jupiterErrorCode: z.number().int().nullable(),
+  taker: z.string().min(1),
+  displayTaker: z.string().min(1),
+  requiredUsdcBase: z.string().min(1),
+  actualUsdcBase: z.string().min(1),
+  requiredSolLamports: z.string().min(1),
+  actualSolLamports: z.string().min(1),
+  ataExists: z.boolean(),
+  slot: z.number().int().nonnegative(),
+  checkedAt: z.iso.datetime(),
+  freshUntil: z.iso.datetime(),
+  assumptions: z.array(z.string()),
 });
 
 export type PreflightRecord = z.infer<typeof PreflightRecordSchema>;

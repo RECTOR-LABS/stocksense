@@ -3,7 +3,7 @@ import { expect, it, describe } from "vitest";
 import { BlockedReceiptSchema, BLOCKED_REASONS, type StageBlocked } from "./blocked";
 import { NumericFieldSchema } from "./numeric";
 import { SessionSchema, type Session } from "./session";
-import { ExecutableQuoteSchema, type VerificationRecord } from "./entities";
+import { ExecutableQuoteSchema, PreflightRecordSchema, type VerificationRecord } from "./entities";
 import { ReceiptSchema, type Receipt } from "./receipt";
 import { PreviewResponseSchema, type PreviewSuccess } from "./preview";
 import { COPY_DECK, RISK_GROUP_TEXTS } from "../copy/blocked-copy";
@@ -511,6 +511,43 @@ describe("PreviewResponseSchema", () => {
       asOf: "2026-12-02T15:30:12Z",
     });
     expect("status" in parsed && parsed.status === "blocked").toBe(true);
+  });
+});
+
+describe("PreflightRecordSchema", () => {
+  const base = {
+    taker: "a3f…redacted-hash",
+    displayTaker: "9xQeWvG816bUx9EPjHmaT23yvVM2ZWbrrpZb9PusVFin",
+    requiredUsdcBase: "10100000000",
+    actualUsdcBase: "25000000000",
+    requiredSolLamports: "15000",
+    actualSolLamports: "500000000",
+    ataExists: true,
+    slot: 300000000,
+    checkedAt: "2026-12-04T12:00:00.000Z",
+    freshUntil: "2026-12-04T12:00:30.000Z",
+    assumptions: ["external fee priced at 0.40 USD"],
+  };
+
+  it("parses a populated sufficient record", () => {
+    const parsed = PreflightRecordSchema.parse({ ...base, sufficient: true });
+    expect(parsed.taker).not.toBe(parsed.displayTaker);
+    expect(parsed.sufficient).toBe(true);
+    expect(parsed.shortfall).toBeUndefined();
+  });
+
+  it("parses an insufficient record with a shortfall", () => {
+    const parsed = PreflightRecordSchema.parse({
+      ...base,
+      sufficient: false,
+      shortfall: { usdcBase: "100", solLamports: "0" },
+    });
+    expect(parsed.shortfall).toEqual({ usdcBase: "100", solLamports: "0" });
+  });
+
+  it("rejects an empty taker and a negative slot", () => {
+    expect(() => PreflightRecordSchema.parse({ ...base, sufficient: true, taker: "" })).toThrow();
+    expect(() => PreflightRecordSchema.parse({ ...base, sufficient: true, slot: -1 })).toThrow();
   });
 });
 

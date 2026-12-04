@@ -35,7 +35,7 @@ export const COPY_DECK: Record<BlockedReason, BlockedCopy> = {
     safeNextAction: "Try a smaller amount, or refresh later.",
   },
   CG_STALE_TRADE: {
-    whatFailed: "No verified NVDAx trade in the last 24 hours on the route's pool.",
+    whatFailed: "No verified {ticker} trade in the last 24 hours on the route's pool.",
     whyItMatters: "Without recent trading evidence, the quoted price cannot be trusted.",
     safeNextAction: "Refresh later, or compare at a smaller amount.",
   },
@@ -50,7 +50,7 @@ export const COPY_DECK: Record<BlockedReason, BlockedCopy> = {
     safeNextAction: "Try again in a few minutes.",
   },
   ONCHAIN_PAUSED: {
-    whatFailed: "Transfers of NVDAx are paused onchain right now.",
+    whatFailed: "Transfers of {ticker} are paused onchain right now.",
     whyItMatters: "Even a valid quote cannot execute while the pause is active.",
     safeNextAction: "Check back after the issuer lifts the pause.",
   },
@@ -128,8 +128,8 @@ export const COPY_FALLBACK: BlockedCopy = {
  * consumed by the risks composer.
  */
 export const RISK_GROUP_TEXTS = Object.freeze([
-  "You would own a token, not an NVIDIA share. It does not give you voting rights or direct ownership of the company.",
-  "The token's value depends on the issuer (xStocks) and its custody arrangements. If the issuer has problems, the token can be affected.",
+  "You would own a token, not a share of {issuer-name}. It does not give you voting rights or direct ownership of the company.",
+  "The token's value depends on the issuer ({issuer-name}) and its custody arrangements. If the issuer has problems, the token can be affected.",
   "Selling onchain needs liquidity. Primary redemption may require issuer onboarding, KYC/AML approval, whitelisted wallets, minimums, and issuer availability.",
   "Dividends, splits, and administrative changes can change your token's units and prices, and trading can pause around them.",
   "The share market may be closed while the token trades. Off-hours spreads and limits change. Regional rules may prohibit you from acquiring or redeeming this token — StockSense cannot approve your access.",
