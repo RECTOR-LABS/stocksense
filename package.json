@@ -1,0 +1,57 @@
+{
+  "name": "stocksense",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "next dev --turbopack",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@solana/spl-token": "0.4.15",
+    "@solana/web3.js": "1.99.0",
+    "@upstash/redis": "1.41.1",
+    "cmdk": "1.1.1",
+    "lucide-react": "1.87.0",
+    "motion": "14.14.0",
+    "next": "15.5.29",
+    "next-themes": "0.4.6",
+    "react": "19.1.0",
+    "react-dom": "19.1.0",
+    "recharts": "3.11.3",
+    "sonner": "2.0.8",
+    "vaul": "1.1.2",
+    "zod": "4.6.7",
+    "zustand": "5.1.0"
+  },
+  "devDependencies": {
+    "@eslint/eslintrc": "^3",
+    "@playwright/test": "1.65.2",
+    "@tailwindcss/postcss": "^4",
+    "@testing-library/jest-dom": "8.0.0",
+    "@testing-library/react": "16.3.3",
+    "@testing-library/user-event": "14.6.14",
+    "@types/jest-axe": "^3.5.9",
+    "@types/node": "^26.6.11",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "@vitejs/plugin-react": "6.3.1",
+    "eslint": "^9",
+    "eslint-config-next": "15.5.29",
+    "jest-axe": "11.0.0",
+    "jsdom": "31.0.1",
+    "prettier": "3.10.2",
+    "tailwindcss": "^4",
+    "tsx": "4.23.15",
+    "typescript": "^5",
+    "vitest": "5.1.2"
+  },
+  "packageManager": "pnpm@9.15.9",
+  "engines": {
+    "node": ">=26.14.0 <27"
+  }
+}
