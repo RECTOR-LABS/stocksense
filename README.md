@@ -37,6 +37,7 @@ The only forward actions are **Review issuer terms**, **Preview unsigned transac
 | [docs/SPEC-FE.md](docs/SPEC-FE.md) | Frontend architecture, BE↔FE contracts, UI state machine, loading/empty/error states, accessibility, tests |
 | [docs/SPEC-UIUX.md](docs/SPEC-UIUX.md) | IA, novice flows, screen inventory, copy deck, attribution contract, WCAG AA, demo storyboard |
 | [docs/DESIGN-ADR.md](docs/DESIGN-ADR.md) | Numbered architecture decisions, including pending RECTOR items |
+| [docs/plans/2026-12-04-stocksense-implementation-plan.md](docs/plans/2026-12-04-stocksense-implementation-plan.md) | Task-by-task implementation plan (phases, interfaces, tests, RECTOR-gated steps) |
 | [.env.example](.env.example) | Environment variable names only — never real values |
 
 ---
