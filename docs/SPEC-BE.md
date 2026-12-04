@@ -477,7 +477,7 @@ Ten consecutive live NVDA comparison runs ⇒ ≥9 valid receipts when providers
 
 ### 9.3 Evidence artifacts
 
-JSONL fixture/evidence store in-repo for the slice (signed source manifest per catalogue asset under `evidence/catalogue/<symbol>/`: xStocks-variant/Ondo-variant identity, issuer docs, multiplier history, onchain Scaled UI value, pause/hook observations, verification dates; NVDA additionally carries the Day-1 gate evidence). Production migration: durable queue + evidence store + observability/SLOs on gate availability (C19).
+JSONL fixture/evidence store in-repo for the slice (signed source manifest per catalogue asset under `evidence/catalogue/<symbol>/`: xStocks-variant/Ondo-variant identity, issuer docs, multiplier history, onchain Scaled UI value, pause/hook observations, verification dates; NVDA additionally carries the Day-1 gate evidence). These manifests are committed at development time and never written at runtime — serverless filesystems are read-only; runtime session/receipt state persists in Upstash Redis with a 24-hour TTL (§11). Production migration: durable queue + evidence store + observability/SLOs on gate availability (C19).
 
 ---
 
@@ -495,11 +495,11 @@ JSONL fixture/evidence store in-repo for the slice (signed source manifest per c
 
 | Concern | Slice choice | Production migration |
 |---|---|---|
-| Framework | Next.js 15 (App Router, TypeScript); route handlers as the server-only provider boundary | Same boundary; deploy as durable service |
+| Framework | Next.js 15 (App Router, TypeScript); route handlers as the server-only provider boundary | Same boundary; deployed as stateless serverless functions on Vercel — durable state lives in Upstash + Neon, never the filesystem |
 | Validation/contracts | Zod schemas shared FE/BE for `Receipt`/`BlockedReceipt`/`Session`; one schema source of truth drives the API contract and the receipt content hash | Same schemas; versioned |
 | Solana | `@solana/web3.js` 1.x (`getAccountInfo` jsonParsed; `simulateTransaction`); plain fetch for Jupiter Swap API V2 | Same |
 | Providers | CoinGecko REST + zod (official TS SDK acceptable); Alpaca REST; xStocks public endpoints via fetch | Same + licensed feed (C13) |
-| Queue | In-memory token bucket (24+6/min Jupiter budget) | Upstash Redis-backed durable queue (C14) |
-| Persistence | JSONL fixture/evidence store in-repo | Neon Postgres for receipts/evidence (C19) |
+| Queue | Shared token bucket in Upstash Redis enforcing the global 24+6/min Jupiter budget (per-instance in-memory buckets cannot enforce a shared budget on serverless; local dev may use the in-memory bucket) | Same limiter on a paid tier/service account (C14) |
+| Persistence | Runtime sessions/receipts (24h TTL, content-hashed) in Upstash Redis; the in-repo JSONL files are committed dev-time evidence manifests only (§15) — never runtime writes (serverless filesystems are read-only) | Neon Postgres for receipts/evidence (C19) |
 | Testing | Vitest (known-answer + contract tests incl. `network=Solana` case sensitivity and status-endpoint rejects); Playwright scripts recording failure-path evidence for README/video | Continuous CI + observability (C19) |
 | UI | React 19 + Tailwind CSS v4 (`@theme inline`, OKLCH tokens) + shadcn/ui (new-york-v4, copy-in) over Radix UI; Recharts via the shadcn chart wrapper + hand-rolled micro-viz; motion, vaul, sonner, cmdk, lucide-react; `next/font`; no client-side provider SDKs (ADR-012, SPEC-FE §1) | Same |
