@@ -2,7 +2,7 @@
 
 **A pre-signing decision receipt and unsigned Solana preview for first-time tokenized-equity buyers.**
 
-StockSense answers one question before a person signs a swap into a tokenized stock: *What would I actually own and pay, and what could prevent me from selling or redeeming it?* It produces a source-linked, user-sized decision receipt (default **$100 of NVDA exposure**) and then assembles and simulates the resulting Solana transaction **without signing or broadcasting anything**.
+StockSense answers one question before a person signs a swap into a tokenized stock: *What would I actually own and pay, and what could prevent me from selling or redeeming it?* It produces a source-linked, user-sized decision receipt (default **$100 of NVDA exposure**) and then assembles and simulates the resulting Solana transaction **without signing or broadcasting anything**. A config-driven asset catalogue (default **NVDA + TSLA**) lets the buyer switch underlying assets; every configured asset runs the identical verification pipeline, and the mandatory judge path stays NVDA at the $100 default.
 
 **Status: documentation baseline only — no code yet.** This repository currently contains the design and specification package for the build. Implementation starts after design approval and the Day-1 gates (see [Runbook](#runbook)).
 
@@ -56,6 +56,8 @@ The only forward actions are **Review issuer terms**, **Preview unsigned transac
 
 **NVDA only, $100 default → verified NVDAx comparison → source-linked decision receipt → funded-taker preflight → unsigned/simulated Solana preview → honest NVDAon quote-unavailable branch.** Day-1 hard gates (route coverage with the Analyst key, funded mainnet smoke test, Alpaca snapshot semantics on Basic) must pass before full implementation; failure stops and fixes the design, it never relaxes evidence. Details: [docs/SPEC-BE.md §8](docs/SPEC-BE.md).
 
+Behind that frozen path, the app ships a config-driven catalogue (default NVDA + TSLA, [ADR-011](docs/DESIGN-ADR.md)): the switcher's second asset runs the identical pipeline with its own passed gate, the preview stays unsigned for every asset, and anything outside the catalogue blocks with `UNSUPPORTED_ASSET`.
+
 ---
 
 ## Submission checklist
@@ -102,9 +104,9 @@ CoinGecko is not a decoration — **preview is impossible without it**. Removing
 
 - **IEX-only reference.** Alpaca Basic provides IEX-only data — not the consolidated tape and not the official consolidated close. `lastClose` carries its actual source field (`dailyBar.c` or `prevDailyBar.c`) and Day-1-verified semantics; it is never labelled a regular-session close when it is an extended-hours-inclusive last trade.
 - **NVDAon quote model.** Ondo's indicative price is not an executable quote (order-specific, ~30 seconds, proprietary spread); its pool prices are not reliable purchase prices. StockSense provides identity/terms only and links to the issuer app — no Ondo premium, impact, or preview.
-- **Unsigned-only flow.** Nobody can execute from the app in the hackathon build. A user-wallet-signed hand-off is a production-phase promotion, not a hidden requirement.
+- **Unsigned-only flow.** Nobody can execute from the app in the hackathon build — for any catalogue asset, including TSLA. This is deliberate, not deferred lazily: a user-wallet-signed hand-off creates an acquisition path that would collapse the legal basis for the no-region-gate decision (xStocks unavailable in the US/UK/Canada/Australia; US judges must be able to run the demo without an acquisition suggestion). Signing is a production v1 promotion sequenced after region-gating design work (ADR-011/ADR-005).
 - **Funded demo taker.** The judge preview requires a RECTOR-controlled funded public mainnet address (USDC ≥ amount + buffer, plus SOL). Arbitrary unfunded wallets are not expected to work, and the app says so rather than simulating failures.
-- **Single asset.** NVDA only for the slice; catalogue expansion is a named production phase, not scope creep.
+- **Bounded catalogue.** The slice ships a config-driven catalogue with default `[NVDA, TSLA]` (ADR-011): each asset passes the same per-asset gate before catalogue-entry, and anything outside the catalogue blocks with `UNSUPPORTED_ASSET`. The broader catalogue (SPY, six variants, more issuers) is a named production phase, not scope creep.
 - **Session and region.** Sessions derive from the Alpaca calendar; if the calendar is unavailable, market state is unknown and preview blocks. Issuer terms are displayed prominently; no eligibility is ever claimed; no bypass is ever suggested.
 
 ---

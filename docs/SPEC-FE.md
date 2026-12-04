@@ -29,9 +29,9 @@ The BE↔FE contract in §4 is **normative**. The UI state machine in §5 is **n
 
 | # | Route | Screen | Purpose |
 |---|---|---|---|
-| 1 | `/` | Entry: "What would you like to understand?" | Shows NVDA only (no ticker grid); one-sentence issuer explanation: "Several issuers can create tokens linked to the same stock. They are different assets with different prices and exit rules." |
-| 2 | `/compare` | Issuer comparison | NVDAx full card (issuer/legal name, settlement token, full mint with copy control, raw symbol + displayed share-equivalent units, reference session/source timestamps, tokenized-market price/liquidity context, last-trade time, quote availability, multiplier treatment, redemption route, transfer/delegate restrictions, issuer-doc link, neutral "compare quote" action) beside the NVDAon card (verified identity/terms + quote-unavailable explanation; no quote action, no premium) |
-| 3 | `/amount` | Amount, session, spread, all-in premium (NVDAx only) | $100 default; custom USD input; USD + raw + displayed token units; session state; reference bid/ask or `lastClose` with source field and IEX-only label; all-in premium; non-additive diagnostics; spread/round-trip only with fresh executable evidence |
+| 1 | `/` | Entry: "What would you like to understand?" | Asset switcher over the configured catalogue (default NVDA + TSLA as two cards, not a ticker grid or directory); NVDA preselected as the judge-path default. One-sentence issuer explanation: "Several issuers can create tokens linked to the same stock. They are different assets with different prices and exit rules." |
+| 2 | `/compare` | Issuer comparison | The selected asset's xStocks-variant full card (issuer/legal name, settlement token, full mint with copy control, raw symbol + displayed share-equivalent units, reference session/source timestamps, tokenized-market price/liquidity context, last-trade time, quote availability, multiplier treatment, redemption route, transfer/delegate restrictions, issuer-doc link, neutral "compare quote" action) beside the second-issuer card (verified identity/terms + quote-unavailable explanation; no quote action, no premium). Branch logic is asset-generic (SPEC-BE §2.3): a verified second issuer runs the full comparison; otherwise the screen renders the **single-issuer state** — the verified issuer's card plus a statement that no other verified issuer exists for this ticker |
+| 3 | `/amount` | Amount, session, spread, all-in premium (xStocks variant of the selected asset) | $100 default; custom USD input; USD + raw + displayed token units; session state; reference bid/ask or `lastClose` with source field and IEX-only label; all-in premium; non-additive diagnostics; spread/round-trip only with fresh executable evidence |
 | 4 | `/risks` | Risks and exit reality | At most five novice-relevant risk groups (not-a-share; issuer/custody; exit; corporate actions; market/session/region); delegate/hook/pause findings only when verified onchain and relevant |
 | 5 | `/receipt` | Plain decision receipt | Deterministic, source-linked summary with evidence link per number, router-set hash, funded-taker preflight, CoinGecko conclusion, `asOf`/`expiresAt`, warnings, content hash; actions: Review issuer terms / Preview unsigned transaction / Do nothing |
 | 6 | `/preview` | Funded-taker preflight + unsigned preview | Preflight balances (≤30s freshness), then decoded unsigned transaction, route pools, fees, slippage, blockhash expiry, simulation result; fixed statement "Nothing has been signed or sent." |
@@ -47,6 +47,7 @@ The product is a server-first read flow; client state is deliberately tiny:
 
 | State | Type | Notes |
 |---|---|---|
+| `selectedAsset` | client (per session) | Asset switcher selection from the configured catalogue (default `[NVDA, TSLA]`); defaults to `NVDA` on every fresh session (judge path); carried into `/api/receipt?asset=…` and every derived screen; switching assets resets the receipt/preview continuity (a stale receipt for the previous asset is never rendered) |
 | `amountUsd` | client (per session) | Default `100`; custom USD input on `/amount`; mirrored in the receipt query |
 | `receiptId` + `expiresAt` | client (per receipt) | Drives expiry countdown and refetch policy (§4.4) |
 | `takerAddress` | client (optional) | Public address entered/confirmed on `/preview`; never a private key |
@@ -108,7 +109,7 @@ Displayed in `America/New_York` for explanation; UTC retained in receipts and to
 
 ## 5. UI state machine (normative)
 
-Every difficult-state row of the design SPEC §7 becomes a named FE state. The canonical `BlockedReceipt.reason` enum is defined once in [SPEC-BE §4.1](SPEC-BE.md); block rows below carry its values 1:1, while success/warning rows (`nvda-compare-ok`, `nvdaon-quote-unavailable`, `session-regular`, `session-extended`, `session-closed`, `issuer-halt-warning`, `transport-error`, loading states) carry no reason. FE state names exist for rendering and testing.
+Every difficult-state row of the design SPEC §7 becomes a named FE state. **All states are asset-parameterized**: each renders for whichever catalogue asset is selected (`selectedAsset`), with asset-specific identity, mints, and issuer terms; the state machine itself is asset-generic. The canonical `BlockedReceipt.reason` enum is defined once in [SPEC-BE §4.1](SPEC-BE.md) and is **unchanged** by catalogue expansion — all 20 values, including `UNSUPPORTED_ASSET` (a selected asset outside the catalogue, or a configured asset failing any per-asset gate, SPEC-BE §2.3), already exist; no new enum value is introduced. Block rows below carry its values 1:1, while success/warning rows (`nvda-compare-ok`, `nvdaon-quote-unavailable`, `session-regular`, `session-extended`, `session-closed`, `issuer-halt-warning`, `transport-error`, loading states) carry no reason. FE state names exist for rendering and testing.
 
 | FE state | Trigger | Rendering contract |
 |---|---|---|
@@ -125,7 +126,7 @@ Every difficult-state row of the design SPEC §7 becomes a named FE state. The c
 | `multiplier-conflict` | `MULTIPLIER_CONFLICT` / non-routine pending | Exact reason and both source values; block during activation pause; operator-resolvable diagnostic |
 | `insufficient-liquidity` | `CG_INSUFFICIENT_LIQUIDITY` or no quote | Amount cannot be reliably priced; no extrapolation; block |
 | `spoofed-mint` | `SPOOFED_MINT` | Selected token ≠ verified issuer asset; official mint + documentation shown; block before taker request |
-| `unsupported-asset` | Non-NVDA `asset`, unsupported issuer/chain → `UNSUPPORTED_ASSET` | "Not yet supported"; only verified allowlist alternatives; no numbers from similarly named assets |
+| `unsupported-asset` | Asset outside the configured catalogue, or an asset never admitted because its catalogue-entry gate failed → `UNSUPPORTED_ASSET` (SPEC-BE §2.3: runtime gate failures on an admitted asset return their exact reasons, never this one) | "Not yet supported"; names the verified catalogue alternatives; no numbers from similarly named assets |
 | `cg-route-mismatch` | `CG_ROUTE_POOL_MISMATCH` | Failing `ammKey`, input/output mints, orientation, pool mismatch named; no inference from `top_pools` |
 | `cg-field-missing` / `cg-field-invalid` | `CG_POOL_FIELD_MISSING` / `CG_POOL_FIELD_INVALID` | Missing/invalid field named; never zero-coerced |
 | `cg-stale-trade` | `CG_STALE_TRADE` | Newest non-anomalous `block_timestamp` and pool shown, or absence of evidence |
@@ -172,8 +173,8 @@ Every difficult-state row of the design SPEC §7 becomes a named FE state. The c
 
 | Surface | Loading | Empty | Error/edge |
 |---|---|---|---|
-| `/` | Instant (static) | n/a (NVDA-only by design) | n/a |
-| `/compare` | Skeletons per card + badges | NVDAon card always renders (identity/terms) | `cg-provider-unavailable`, `cg-identity-conflict`, `spoofed-mint`, `unsupported-asset` |
+| `/` | Instant (static) | n/a (switcher over the configured catalogue, NVDA preselected — deliberately not a directory) | n/a |
+| `/compare` | Skeletons per card + badges | Second-issuer card always renders (identity/terms; single-issuer state when no verified second issuer) | `cg-provider-unavailable`, `cg-identity-conflict`, `spoofed-mint`, `unsupported-asset` |
 | `/amount` | Reference/quote skeletons; queue-aware phase copy | — | `stale-reference`, `session-*` states, `cg-*` states, `quote-expired` |
 | `/receipt` | Composer skeleton with `asOf` placeholder replaced only on real data | — | Any `BlockedReceipt`; `transport-error` |
 | `/preview` | Preflight phase → decode phase → simulation phase (three named phases) | — | `taker-unfunded`, `onchain-paused`, `hook-failed`, `router-mismatch`, `simulation-error`, expiry states |
@@ -214,6 +215,7 @@ These acceptance criteria are part of the five-person novice test and the submis
 |---|---|---|
 | Contract | Vitest + shared Zod schemas | Every FE component consumes the same schemas as the BE; fixture receipts (ok/blocked per reason) validate end to end |
 | Reason mapping | Vitest | Every canonical-enum reason (SPEC-BE §4.1) has a FE state + copy-deck entry, and every FE block-row reason exists in the enum (§5 normative test) |
+| Catalogue parameterization | Vitest | Fixture receipts for every default-catalogue asset (NVDA, TSLA) drive the same state machine; `unsupported-asset` renders for out-of-catalogue requests (e.g. SPY) and for a non-admitted asset; an admitted asset's runtime failure (stale trade, onchain pause, multiplier conflict) renders its exact reason, never `unsupported-asset`; switching assets never renders the previous asset's receipt |
 | Numeric envelope | Vitest | Every rendered number in receipt/preview fixtures renders a `sourceRef` link; app-computed vs provider-returned distinction present |
 | Attribution | Vitest (component scan) | `<DataSourceBadge>` adjacent to every provider-derived number; attribution guide text/logo present |
 | Component/unit | Vitest + Testing Library | NumericField formatting/bases; SessionPill states; BlockedReceiptView detail rendering; PreviewView decoded instructions + fixed statement |

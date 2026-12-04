@@ -47,7 +47,7 @@ Server-only provider boundary
 
 | Module | Responsibility | Key inputs | Outputs |
 |---|---|---|---|
-| Catalog & identity | Resolve NVDA RWA ID, xStocks/NVDAon token variants, issuers, mints from CoinGecko canonical data; reject spoofed or guessed identifiers | `/rwas/list`, `/rwas/issuers/list`, `/rwas/{id}?tokens=true` | `UnderlyingAsset`, `TokenVariant` (NVDAx full; NVDAon identity-only), `CG_IDENTITY_CONFLICT` on mismatch |
+| Catalog & identity | Resolve each configured underlying asset's RWA ID (config-driven catalogue, default `[NVDA, TSLA]`), xStocks/NVDAon token variants, issuers, mints from CoinGecko canonical data; reject spoofed or guessed identifiers | `/rwas/list`, `/rwas/issuers/list`, `/rwas/{id}?tokens=true` | `UnderlyingAsset` per asset, `TokenVariant` (xStocks full; Ondo identity-only), `CG_IDENTITY_CONFLICT` on mismatch |
 | Reference feed | Fetch NVDA snapshot/quote/calendar/clock from Alpaca; derive session state; select and label `lastClose` source/semantics | Alpaca snapshot, latest quote, calendar, clock | `ReferenceSnapshot` with `lastCloseSource`, `lastCloseSemantics`, `session`, timestamps |
 | Route gate | Resolve every Jupiter `routePlan` hop through CoinGecko pools; validate fields and NVDAx-side trade evidence | Jupiter `routePlan`, CoinGecko `pools/{ammKey}`, `pools/{pool}/trades` | per-hop verification records, `RouteHop[]`, exact `CG_*` block reasons |
 | Onchain gate | Read NVDAx mint/extensions (`pausableConfig`, `transferHook`, `scaledUiAmountConfig`), authorities, program, decimals; reconcile multiplier | Solana RPC `getAccountInfo(jsonParsed)` | `OnchainPauseEvidence`, `MultiplierEvidence`, `ONCHAIN_PAUSED` / hook diagnostics |
@@ -63,6 +63,16 @@ Server-only provider boundary
 
 No code path calls Jupiter `/execute` or Solana `sendTransaction`. No private key, seed phrase, or signing material is stored, requested, or accepted. The funded taker participates only as a public address in `/order? taker=<pubkey>` and `simulateTransaction` with `sigVerify=false`. Devnet is out of scope entirely. Any future signing hand-off (Phase 1, C5) is a user-wallet hand-off and requires a new RECTOR decision — it is not an implementation shortcut.
 
+**Signing stays a production-phase promotion, deliberately.** Catalogue expansion does not change this boundary: the preview remains unsigned/simulated for every asset, including TSLA. A user-wallet-signed hand-off creates an acquisition path, which collapses ADR-005's legal basis for the no-region-gate decision — xStocks are unavailable in the US/UK/Canada/Australia, Ondo prohibits US persons and other restricted jurisdictions (CoinGecko [Excluded Countries List](https://support.coingecko.com/hc/en-us/articles/51759637961881-Excluded-Countries-List) governs builder eligibility), and a US judge must be able to run the demo without being handed an acquisition suggestion. Region-gating design work therefore precedes signing in production v1 (ADR-011).
+
+### 2.3 Catalogue scope and the per-asset identical pipeline
+
+The supported asset list is **configuration, not code**: a config-driven catalogue, default `[NVDA, TSLA]`, with the binding judge path pinned to NVDA at the $100 default. Every configured asset runs the **identical pipeline** — canonical CoinGecko identity resolution, multiplier/session gates, every-hop route verification with trade evidence, onchain pause/hook checks, funded-taker preflight, receipt composition — with no per-asset shortcuts. `UNSUPPORTED_ASSET` is **not** a runtime pipeline reason: it applies only to an asset outside the configured catalogue, or to an asset that failed its catalogue-entry gate and therefore was never admitted (§4.1). Once admitted, every runtime gate failure on that asset returns its exact reason — `CG_*`, `ONCHAIN_PAUSED`, `TRANSFER_HOOK_FAILED`, `MULTIPLIER_CONFLICT`, etc. — identical in kind to NVDA's; there is no collapse of runtime failures into unsupported-asset.
+
+The second-issuer comparison is **asset-generic**. For any configured asset, the comparison screen runs the same branch logic as the NVDA judge path: when a verified second issuer exists for the ticker (CoinGecko RWA identity + issuer cross-check + Solana RPC mint verification), the full comparison branch runs (e.g. TSLA on xStocks beside TSLAon on Ondo); otherwise the screen renders the **single-issuer state** — the one verified issuer's full card plus the plain-language statement that no other verified issuer exists for this ticker, so there is nothing to compare (this is a distinct state, not a duplication of the first issuer's card). NVDA at the $100 default remains the mandatory, verbatim judge path and the asset the Day-1 gates prove.
+
+**Day-1-style gate per catalogue entry.** NVDA is proven by Gates A/B/C on Day 1. A new asset enters the catalogue only after running the same gate shape once for that asset — canonical identity resolution, every-hop route coverage, 24-hour trade evidence on the xStocks-variant side, onchain extension reads (`pausableConfig`/`transferHook`/`scaledUiAmountConfig`), and multiplier contract checks against its own issuer fixture — with evidence recorded under `evidence/catalogue/<symbol>/`. An asset that has not passed its gate is not in the config, and a request for it returns an `UNSUPPORTED_ASSET` blocked receipt.
+
 ---
 
 ## 3. Provider contracts
@@ -75,8 +85,8 @@ CoinGecko explicitly notes that RWA `tokenized_market_data` is the **aggregated 
 
 | Feature | Endpoint (verbatim) | Planned use and limits | Cache / budget |
 |---|---|---|---|
-| Canonical asset discovery | `GET /rwas/list` (`id`, `symbol`, `name`, `asset_type`) | Resolve actual NVDA RWA ID; NVDA-only filter; not every returned asset has tokens | daily; 1 call |
-| Canonical issuer discovery | `GET /rwas/issuers/list` (`id`, `name`) | Resolve xStocks and NVDAon issuer identity. `xstocks-ecosystem` is documented; Ondo ID must be discovered from the live list; no Ondo API key | daily; 1 call |
+| Canonical asset discovery | `GET /rwas/list` (`id`, `symbol`, `name`, `asset_type`) | Resolve every configured asset's RWA ID (default `[NVDA, TSLA]`); filter to the configured catalogue, not every returned asset; not every returned asset has tokens; one call shared across all catalogue assets | daily; 1 call (shared) |
+| Canonical issuer discovery | `GET /rwas/issuers/list` (`id`, `name`) | Resolve xStocks and Ondo issuer identity. `xstocks-ecosystem` is documented; Ondo ID must be discovered from the live list; no Ondo API key; one call shared across all catalogue assets | daily; 1 call (shared) |
 | Tokenized-market context | `GET /rwas/markets` (`ids`, `issuer`, `sparkline`, `tokenized_market_data`, `last_updated`) | Aggregate tokenized-market context only; not underlying spot, not impact | 30s; 1 call |
 | Canonical token variants | `GET /rwas/{id}?tokens=true&tokenized_market_data=true` (`tokens.id`, `symbol`, `platforms.solana`, `issuer_details`) | Select verified NVDAx; record NVDAon identity separately; exclude tokens lacking Solana platform or matching issuer | 30s; 1 call |
 | Tokenized ticker context | `GET /rwas/{id}/tickers?depth=true&dex_pair_format=symbol` (`last`, `converted_last.usd`, `bid_ask_spread_percentage`, `cost_to_move_up_usd`, `cost_to_move_down_usd`, `timestamp`, `last_traded_at`, `last_fetch_at`, `is_anomaly`, `is_stale`) | Tokenized-market context only; never underlying reference or exact impact | 15s; 1 call |
@@ -86,7 +96,7 @@ CoinGecko explicitly notes that RWA `tokenized_market_data` is the **aggregated 
 | Token identity/basic security | `GET /onchain/networks/solana/tokens/{address}/info` (`decimals`, `gt_verified`, `mint_authority`, `freeze_authority`, `is_honeypot`) | Cross-check NVDAx/NVDAon metadata; unvetted unless GT Verified; `is_honeypot=unknown` is not a pass | 5 min; ≤2 calls |
 | Issuer catalogue cross-check | `GET /rwas/issuers/{id}` (`tokens.id`, `platforms`, `updated_at`) | Cross-check identity/support if needed | daily; ≤2 calls |
 
-**Cold-flow budget:** ~12–18 base calls + one pool call per route hop + one trade call per NVDAx-side pool → **14–22 calls** expected. Hackathon Analyst allowance: 500,000 calls / 500 RPM through 31 December. Lower plans reduce identity/catalogue calls without removing the preview gate.
+**Cold-flow budget (itemized per catalogue asset):** shared catalogue calls (`/rwas/list`, `/rwas/issuers/list`) are fetched once daily and deduplicated across all assets — **2 calls shared, not per asset**. Each asset then adds its own per-asset shape: ~10–14 base calls (identity `tokens=true`, market/ticker/token context, `tokens/{address}/info` ≤2, issuer cross-check ≤2) + one pool call per route hop + one trade call per xStocks-variant-side pool → **12–20 calls per asset per cold flow**; the two-asset default catalogue therefore peaks near **26–42 calls per cold flow** with both assets cold (2 shared + 12–20 + 12–20). Hackathon Analyst allowance: 500,000 calls / 500 RPM through 31 December — the catalogue default `[NVDA, TSLA]` uses under 0.01% of the allowance even with continuous judging. Lower plans reduce identity/catalogue calls without removing the preview gate. Identity data shared across assets (issuer list, ecosystem metadata) is cached under the same dedup keys regardless of which asset requested it.
 
 **Attribution:** "Data provided by CoinGecko" on RWA price/market displays; "On-chain data provided by GeckoTerminal" / "Powered by CoinGecko API" on onchain displays; official linked logo near the data per the [attribution guide](https://brand.coingecko.com/resources/attribution-guide); never imply endorsement.
 
@@ -143,6 +153,8 @@ NVDAon identity and quote model come from CoinGecko RWA identity plus Ondo's pub
 
 ## 4. CoinGecko route gate (normative algorithm, §9.10)
 
+Throughout this section and the contracts above, `NVDA`/`NVDAx` name the **judge-path instance** of an asset-generic rule: every admitted catalogue asset substitutes its own underlying symbol, RWA ID, and verified xStocks-variant mint. "NVDAx-side" therefore means "the selected asset's verified xStocks-variant-side"; the endpoints and field requirements are identical for TSLAx and every other admitted asset.
+
 1. Take `routePlan` from a fresh quote. Every hop must expose `swapInfo.ammKey`, `inputMint`, `outputMint`, `inAmount`, `outAmount`, `label`, plus `percent`, `bps`, `usdValue`. Amounts and route shares must be non-negative and internally consistent.
 2. Resolve **every hop** through `GET /onchain/networks/solana/pools/{ammKey}?include=base_token,quote_token,dex&include_composition=true` — not merely `top_pools`.
 3. Require exact pool address, token-mint identity, base/quote orientation, dex, and hop consistency against the quote's route topology. The pool endpoint does not provide per-quote amounts: validate `inAmount`/`outAmount` from Jupiter's `routePlan` and ensure the pool's orientation is consistent with those mints. A missing or unverifiable required hop → `CG_ROUTE_POOL_MISMATCH`, no preview.
@@ -173,7 +185,7 @@ This table is the single canonical `BlockedReceipt.reason` enum: §6.1/§6.2 and
 | `ROUTER_MISMATCH` | Comparison and preview router sets differ, or a JupiterZ/RFQ route was selected |
 | `SIMULATION_FAILED` | Simulation error other than a transfer-hook rejection: unexpected program/instruction, or mint/amount mismatch; diagnostic ID preserved |
 | `MULTIPLIER_CONFLICT` | Dual-source multiplier disagreement, or non-routine category inside the activation pause; operator-resolvable diagnostic |
-| `UNSUPPORTED_ASSET` | Asset/issuer/chain outside the verified NVDA allowlist; no similarly named substitute |
+| `UNSUPPORTED_ASSET` | Asset/issuer/chain outside the configured catalogue (default `[NVDA, TSLA]`), or an admitted asset whose catalogue-entry gate failed — never a runtime pipeline reason (SPEC-BE §2.3: runtime failures return their exact `CG_*`/`ONCHAIN_*`/`MULTIPLIER_CONFLICT` reason); no similarly named substitute |
 | `REGION_DISABLED` | Region-gating selected by RECTOR and region unknown/prohibited (preview disabled; educational comparison remains) |
 
 ---
@@ -182,7 +194,7 @@ This table is the single canonical `BlockedReceipt.reason` enum: §6.1/§6.2 and
 
 ### 5.1 Entities (§9.1)
 
-- `UnderlyingAsset`: NVDA RWA ID, symbol, name, asset type, exchange, issuer-independent reference metadata.
+- `UnderlyingAsset`: RWA ID, symbol, name, asset type, exchange, issuer-independent reference metadata — one instance per configured catalogue asset (default `[NVDA, TSLA]`).
 - `TokenVariant`: CoinGecko token ID, issuer ID/name, Solana mint, raw symbol/name, decimals, token program, shares multiplier, price basis, issuer-document URLs.
 - `ReferenceSnapshot`: `latestQuote`, bid/ask and sizes, mid, `lastClose`, `lastCloseSource` (`dailyBar.c` | `prevDailyBar.c`), `lastCloseSemantics`, bar date/timestamp, `feed=iex`, `session`, observed/fetch times.
 - `TokenMarketSnapshot`: tokenized-market price, last trade, pool, depth, reserve, volume, anomaly/stale flags, source timestamps, CoinGecko reason.
@@ -294,7 +306,7 @@ Domain failures return HTTP 200 with a `BlockedReceipt` — never a 5xx. Transpo
 
 ### 6.1 `GET /api/receipt?asset=NVDA&amountUsd=100&side=buy[&taker=<pubkey>]`
 
-Query: `asset` (must be `NVDA`; others → blocked unsupported-asset receipt), `amountUsd` (default 100), `side` (`buy`|`sell`; MVP judges `buy`), optional `taker` public key (absent ⇒ quote-only educational result; present ⇒ funded-taker preflight and preview eligibility).
+Query: `asset` (must be in the configured catalogue, default `[NVDA, TSLA]`; anything else → blocked unsupported-asset receipt; the binding judge path uses `NVDA`), `amountUsd` (default 100), `side` (`buy`|`sell`; MVP judges `buy`), optional `taker` public key (absent ⇒ quote-only educational result; present ⇒ funded-taker preflight and preview eligibility).
 
 Success — `Receipt`:
 
@@ -420,7 +432,7 @@ Each gate is a script with recorded evidence (JSON output committed under `evide
 
 **Gate A — Analyst-key route coverage** (`scripts/gate-a-route-coverage`)
 - Inputs: CoinGecko Analyst key; live Jupiter `/order` (no taker) for NVDAx $100 buy.
-- Checks: (1) canonical identity resolution (`/rwas/list`, `/rwas/issuers/list`, `/rwas/{id}?tokens=true`) yields NVDAx mint + NVDAon identity with no conflicts; (2) every `routePlan[].swapInfo.ammKey` resolves via `pools/{ammKey}` with matching identity/orientation/dex and all required fields present/non-negative; (3) each NVDAx-side pool has ≥1 non-anomalous trade with `block_timestamp` within 24h.
+- Checks: (1) canonical identity resolution (`/rwas/list`, `/rwas/issuers/list`, `/rwas/{id}?tokens=true`) yields NVDAx mint + NVDAon identity with no conflicts, and resolves every other default-catalogue asset (TSLA) through the same endpoints; (2) every `routePlan[].swapInfo.ammKey` resolves via `pools/{ammKey}` with matching identity/orientation/dex and all required fields present/non-negative; (3) each NVDAx-side pool has ≥1 non-anomalous trade with `block_timestamp` within 24h. Additional catalogue assets re-run checks (1)–(3) for their own mints under `evidence/catalogue/<symbol>/` (§2.3).
 - Stop conditions: any unresolved hop; any missing/invalid field; no qualifying NVDAx-side trade; identity conflict; provider 429 beyond bounded backoff.
 
 **Gate B — Funded mainnet smoke test** (`scripts/gate-b-funded-smoke`)
@@ -453,7 +465,7 @@ Each gate is a script with recorded evidence (JSON output committed under `evide
 - Route/fields: missing hop ⇒ `CG_ROUTE_POOL_MISMATCH`; missing fields ⇒ `CG_POOL_FIELD_MISSING` (no zero coercion); negative ⇒ `CG_POOL_FIELD_INVALID`; numeric zero reserve/volume ⇒ `CG_INSUFFICIENT_LIQUIDITY`; CoinGecko down ⇒ `CG_PROVIDER_UNAVAILABLE`.
 - NVDAon: no premium, impact, multiplier call, or preview; identity/terms + issuer-app guidance only.
 - Region: proposed no-gate ⇒ comparison + non-broadcast simulation without asking region; alternative ⇒ unknown/prohibited region disables preview; US-judge demo educational/non-broadcast only.
-- Scope guards: TSLA/SPY ⇒ unsupported state; spoofed mint/changed decimals ⇒ block; unsupported RWA/issuer/chain ⇒ unsupported, no substitute.
+- Scope guards: `SPY` (not in the configured catalogue) ⇒ unsupported state; a non-admitted asset (catalogue-entry gate failed, SPEC-BE §2.3) ⇒ `UNSUPPORTED_ASSET`; an admitted asset's runtime gate failure ⇒ its exact reason (`CG_*`, `ONCHAIN_PAUSED`, `MULTIPLIER_CONFLICT`, …), never `UNSUPPORTED_ASSET`; spoofed mint/changed decimals ⇒ block; unsupported RWA/issuer/chain ⇒ unsupported, no substitute. TSLA (in the default catalogue) exercises the identical pipeline with its own identity, gates, and receipt fixtures.
 - Jupiter failure modes: `transaction:""` + `errorCode` ⇒ quote failure shown; expired quote/blockhash ⇒ refresh; provider 401/403/429/500 and RPC timeout ⇒ named input, bounded backoff, then unknown.
 - Queue/dedup: ≤24 normal + ≤6 reserved per minute; only quote-only requests share dedup keys; taker transactions never shared or reused.
 - Receipt determinism: identical fixtures ⇒ identical normalized hash (excluding generation time).
@@ -465,7 +477,7 @@ Ten consecutive live NVDA comparison runs ⇒ ≥9 valid receipts when providers
 
 ### 9.3 Evidence artifacts
 
-JSONL fixture/evidence store in-repo for the slice (signed NVDA-only source manifest: NVDAx/NVDAon identity, issuer docs, multiplier history, onchain Scaled UI value, pause/hook observations, verification dates). Production migration: durable queue + evidence store + observability/SLOs on gate availability (C19).
+JSONL fixture/evidence store in-repo for the slice (signed source manifest per catalogue asset under `evidence/catalogue/<symbol>/`: xStocks-variant/Ondo-variant identity, issuer docs, multiplier history, onchain Scaled UI value, pause/hook observations, verification dates; NVDA additionally carries the Day-1 gate evidence). Production migration: durable queue + evidence store + observability/SLOs on gate availability (C19).
 
 ---
 

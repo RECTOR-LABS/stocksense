@@ -22,14 +22,16 @@
 A single linear flow with no dashboard:
 
 ```text
-Entry (NVDA only)
-  -> Compare (NVDAx full card | NVDAon identity card, quote-unavailable)
+Entry (asset switcher: NVDA + TSLA; NVDA preselected)
+  -> Compare (selected asset's xStocks card | second-issuer identity card, quote-unavailable)
   -> Amount & session ($100 default; all-in premium; non-additive diagnostics)
   -> Risks & exit reality (five groups)
   -> Decision receipt (source-linked, deterministic)
   -> Funded-taker preflight
   -> Unsigned preview ("Nothing has been signed or sent.")
 ```
+
+The switcher is two catalogue cards (default NVDA + TSLA), never a ticker grid or searchable directory — catalogue breadth is configuration (SPEC-BE §2.3), not a browse surface. NVDA is preselected on every fresh session: the binding judge path starts with NVDA untouched, and a judge who does nothing still gets the mandatory path. Selecting an asset carries it through every screen; switching resets the flow without rendering the previous asset's numbers.
 
 Persistent elements: provider attribution badges adjacent to their data; issuer-terms link on every screen carrying issuer-derived content; the non-advisory notice in every footer. No menu, no settings, no history. The back path is always visible; the user can abandon at any point without a modal begging them to stay.
 
@@ -39,17 +41,17 @@ Persistent elements: provider attribution badges adjacent to their data; issuer-
 
 ### 3.1 Happy path (judge path)
 
-1. **Entry.** "What would you like to understand?" — one card: NVIDIA. One sentence explains issuers create different tokens for the same stock.
-2. **Compare.** Two cards. NVDAx: issuer, legal/product name, settlement token, full mint (copy control), raw symbol + displayed share-equivalent units, reference session and source timestamps, tokenized-market price/liquidity context, last-trade time, quote availability, dividend/multiplier treatment, redemption route, transfer/delegate restrictions, issuer-document link, neutral "Compare quote" action (never "best issuer" ranking). NVDAon: verified identity/terms and the quote-unavailable explanation.
+1. **Entry.** "What would you like to understand?" — the asset switcher: NVDA (preselected) and TSLA as two catalogue cards. One sentence explains issuers create different tokens for the same stock. The judge path begins with NVDA; selecting TSLA runs the identical flow with TSLA's own identity, gates, and issuers.
+2. **Compare.** Two cards for the selected asset. xStocks variant: issuer, legal/product name, settlement token, full mint (copy control), raw symbol + displayed share-equivalent units, reference session and source timestamps, tokenized-market price/liquidity context, last-trade time, quote availability, dividend/multiplier treatment, redemption route, transfer/delegate restrictions, issuer-document link, neutral "Compare quote" action (never "best issuer" ranking). Second issuer (Ondo variant when verified, e.g. NVDAon or TSLAon): verified identity/terms and the quote-unavailable explanation; when no verified second issuer exists for the ticker, the screen renders the **single-issuer state** — the verified issuer's full card plus a plain-language statement that no other verified issuer exists for this ticker (SPEC-BE §2.3).
 3. **Amount.** $100 prefilled; custom USD allowed. Show session state, reference bid/ask or `lastClose` (source field + IEX-only label), then the all-in premium with the summary line first (§6).
 4. **Risks.** Five groups (§5.2), each one line novice-first with a "learn more" disclosure.
 5. **Receipt.** Summary line, then evidence, then actions: **Review issuer terms / Preview unsigned transaction / Do nothing**.
 6. **Preflight.** Funded-taker balances (actual vs required, ≤30s freshness), explicit "public address only — no private key requested."
 7. **Preview.** Decoded transaction, route pools, fees, slippage, blockhash expiry, simulation success; the fixed statement "Nothing has been signed or sent."
 
-### 3.2 NVDAon branch (mandatory honest branch)
+### 3.2 NVDAon branch (mandatory honest branch, asset-generic)
 
-Reached from Compare. The card shows verified identity and issuer terms, then: *"Ondo's price is quote-driven. Pool prices are not a reliable buy price. Get a quote in the issuer app; StockSense cannot compare this route yet."* No premium, no impact figure, no preview affordance, no pool last-trade presented as a price. The issuer-app link is the only forward action.
+Reached from Compare for any selected asset with a verified Ondo variant. The card shows verified identity and issuer terms, then: *"Ondo's price is quote-driven. Pool prices are not a reliable buy price. Get a quote in the issuer app; StockSense cannot compare this route yet."* No premium, no impact figure, no preview affordance, no pool last-trade presented as a price. The issuer-app link is the only forward action. When a selected asset has no verified second issuer, the screen renders the **single-issuer state** instead (SPEC-BE §2.3) — the same honesty rule, parameterized by asset.
 
 ### 3.3 Failure branches
 
@@ -61,8 +63,8 @@ Every block reason (SPEC-BE §4.1) renders through `<BlockedReceiptView>`: what 
 
 | Screen | Primary content | Forward actions |
 |---|---|---|
-| Entry | NVDA card; issuer explanation sentence | Understand NVDA |
-| Compare | NVDAx card; NVDAon identity card; CoinGecko/GeckoTerminal badges; issuer-terms links | Compare quote (NVDAx); Review issuer terms (both) |
+| Entry | Asset switcher (NVDA preselected + TSLA cards); issuer explanation sentence | Understand {selected asset} |
+| Compare | Selected asset's xStocks card; second-issuer identity card; CoinGecko/GeckoTerminal badges; issuer-terms links | Compare quote (xStocks variant); Review issuer terms (both) |
 | Amount & session | Summary line (§6); session pill; reference source label; diagnostics (non-additive) | See risks |
 | Risks | Five groups; verified onchain findings where relevant | Continue to receipt |
 | Receipt | Summary line; evidence links per number; router-set hash; preflight; CoinGecko conclusion; `asOf`/`expiresAt`; warnings; content hash; non-advisory notice | Review issuer terms / Preview unsigned transaction / Do nothing |
@@ -82,6 +84,7 @@ Every block reason (SPEC-BE §4.1) renders through `<BlockedReceiptView>`: what 
 - Banned words anywhere in the UI: "buy," "buy now," "safe," "safe buy," "best," "recommended," "guaranteed," "score," "approved," "eligible" (as a claim about the user), "cheap."
 - Jargon policy: first mention carries a plain gloss ("raw amount (what the blockchain settles, before display scaling)").
 - Never call `lastClose` a "current price" or "official close." Always "previous close (IEX only)" with its actual source field.
+- **Per-asset plain language.** Every copy-deck string is parameterized by the selected asset: names, issuers, tokens, and mints come from the verified identity data, and the strings stay plain-language for every catalogue asset — the same sentence patterns ("You would own a token, not a {issuer-name} share of {ticker}") re-render per asset; no per-asset ad-hoc wording, no jargon that only fits NVDA. Failure copy is likewise asset-generic: block reasons read identically for any catalogue asset, with asset-specific detail (mints, pools, trades) carried in the `detail` fields, not improvised prose.
 
 ### 5.2 Five risk groups (novice-first wording)
 
@@ -209,7 +212,7 @@ Additional acceptance: ≥80% unassisted completion; median stock-to-receipt ≤
 
 | Time | Scene | Evidence the judge sees |
 |---|---|---|
-| 0:00–0:15 | First-time buyer chooses NVDA | Underlying stock, not a ticker grid; "token is not a share" and issuer eligibility notices |
+| 0:00–0:15 | First-time buyer chooses NVDA (switcher shows TSLA alongside; NVDA preselected) | Underlying stock, not a ticker grid; "token is not a share" and issuer eligibility notices |
 | 0:15–0:30 | Compare NVDAx and NVDAon | Different issuers, mints, pricing models, redemption terms |
 | 0:30–0:45 | NVDAon quote-unavailable branch | No misleading pool premium; issuer-app guidance; explicit limitation |
 | 0:45–1:05 | Enter $100 for NVDAx | Session state; `lastClose` field/IEX label; all-in outlay/reference/premium; non-additive diagnostics |

@@ -68,6 +68,8 @@ The differentiator triad, which no reference product combines:
 
 Concretely: NVDA → NVDAx full verified comparison → decision receipt → funded-taker preflight → unsigned preview → NVDAon identity/terms with the quote-unavailable explanation. Ondo remains only long enough to verify identity/terms and explain why its pool price is not an executable purchase price; no Ondo API key is required.
 
+**In-slice catalogue expansion (ADR-011).** Around the frozen path — never inside it — the app ships a config-driven asset catalogue with default `[NVDA, TSLA]`: TSLA runs the identical verification pipeline (canonical identity, gates, receipt, unsigned preview) after passing the same Day-1-style gate for its own mints, and the judge path itself remains NVDA at the $100 default, reachable with zero interaction. The preview stays unsigned for every asset; signing remains a production v1 promotion sequenced after region-gating design work (an acquisition path would collapse ADR-005's no-region-gate basis and could lock US judges out of the demo).
+
 ---
 
 ## 4. Competitive landscape and positioning
@@ -111,17 +113,17 @@ Differentiation must therefore be visible in the **first 15 seconds of the demo*
 ### 5.2 Where skepticism bites
 
 - **Frequency is weak.** This is a pre-purchase checkpoint: used once or twice per purchase, not weekly. The page's own bar — "Would someone use it next week?" — is met only if that person happens to be buying next week. Retention is structurally episodic.
-- **Audience is narrow, then narrower.** Tokenized-equity buyers on Solana are an early niche; NVDA-only cuts it to one ticker's intenders for the hackathon slice (correct for judging, fatal as a product).
+- **Audience is narrow, then narrower.** Tokenized-equity buyers on Solana are an early niche; the in-slice catalogue (default `[NVDA, TSLA]`, ADR-011) mitigates the single-ticker cut, but a two-asset slice still serves only those two tickers' intenders (correct for judging, still narrow as a product).
 - **Distribution is absent.** The decision happens inside Phantom/Jupiter/Solflare. A standalone URL requires users to remember to pre-flight — the hardest behavior to create in 14 days and the main reason the standalone version dies post-hackathon without a companion surface.
 - **Trust cold-start.** A newcomer has no reason to believe this receipt over their wallet's number on first sight; provenance links only pay off once opened.
 - **The preview is judge theater for real users in the slice.** No actual person can act on the output — unsigned by design. Until a signing hand-off exists (Phase 1), the most impressive feature delivers no user-reachable value.
 - **Cognitive load.** The receipt is honest but dense: multiplier semantics, IEX-only labels, issuer-halt-versus-onchain-pause are expert concepts. Progressive disclosure and novice testing must carry it.
 
-**Adoption barriers, ranked:** (1) episodic usage; (2) no swap-moment distribution; (3) single-asset coverage; (4) trust cold-start; (5) novice cognitive load; (6) no way to act on a good receipt.
+**Adoption barriers, ranked:** (1) episodic usage; (2) no swap-moment distribution; (3) catalogue breadth beyond the in-slice default (mitigated in-slice by ADR-011's `[NVDA, TSLA]`; full catalogue remains post-MVP); (4) trust cold-start; (5) novice cognitive load; (6) no way to act on a good receipt.
 
-**What fixes them, in phase order:** Phase 1 — catalogue generalization, user-wallet signing hand-off, licensed reference feed, Ondo quote-entry comparison, shareable receipts, buy+sell symmetry. Phase 2 — swap-moment distribution (extension/bot/Blinks with web fallback), multichain, exit-planner and corporate-action watch for holders, issuer-quote integrations, embed/API.
+**What fixes them, in phase order:** Phase 0 (in slice, ADR-011) — catalogue generalization to the default `[NVDA, TSLA]`, unsigned for every asset. Phase 1 — full catalogue beyond the default, user-wallet signing hand-off (sequenced after region-gating design), licensed reference feed, Ondo quote-entry comparison, shareable receipts, buy+sell symmetry. Phase 2 — swap-moment distribution (extension/bot/Blinks with web fallback), multichain, exit-planner and corporate-action watch for holders, issuer-quote integrations, embed/API.
 
-**Next-week test:** a person about to buy NVDAx next week would clearly benefit and complete the flow — that is the designed win, and it is real. A person not buying that week has no reason to open it. Hence MODERATE: excellent decision-moment utility, poor retention; production viability hinges on catalogue + distribution + execution hand-off, all correctly out of the hackathon slice.
+**Next-week test:** a person about to buy NVDAx or TSLAx next week would clearly benefit and complete the flow — that is the designed win, and it is real. A person not buying that week has no reason to open it. Hence MODERATE: excellent decision-moment utility, poor retention; production viability hinges on catalogue + distribution + execution hand-off, with the catalogue's first step already inside the slice and the rest correctly out of it.
 
 ---
 
@@ -131,7 +133,7 @@ The judge path is the definition of done for the hackathon and is preserved **ve
 
 **Path:** NVDA only, $100 default → verified NVDAx comparison → source-linked decision receipt → funded-taker preflight → unsigned/simulated Solana preview → honest NVDAon quote-unavailable branch. Ondo is identity/terms evidence only; no Ondo API key. No signing, no broadcast, no devnet execution.
 
-**Phase-0 hard line:** do not add catalogue, signing, or a region engine before submission; they dilute the 3-minute story and add failure surface.
+**Phase-0 hard line (revised by ADR-011):** do not add signing or a region engine before submission; do not expand the catalogue beyond the configured default `[NVDA, TSLA]` — a new asset requires its own passed gate plus a new RECTOR decision. The catalogue expansion stays behind the frozen path: it dilutes nothing in the 3-minute story (all scenes stay NVDA) and its failure surface is bounded by the per-asset gate.
 
 **Day-1 hard gates (stop-and-fix preconditions, not optional):**
 
@@ -149,16 +151,16 @@ The phases encode every production-hardening classification from the deep review
 
 ### 7.1 Phase 0 — hackathon slice (frozen judge path)
 
-Deliver exactly §6: NVDA only, $100 default, NVDAx comparison + receipt + funded-taker unsigned preview, NVDAon honest branch, Day-1 gates, five-person novice test, submission artifacts. Nothing more.
+Deliver exactly §6 as the judge path, plus the ADR-011 catalogue expansion behind it: config-driven default `[NVDA, TSLA]`, identical pipeline per asset, per-asset Day-1-style gates, unsigned preview for every asset — NVDAx comparison + receipt + funded-taker unsigned preview + NVDAon honest branch for NVDA, Day-1 gates, five-person novice test, submission artifacts. Nothing more: no signing, no region engine, no catalogue entry without its gate.
 
 ### 7.2 Phase 1 — production v1: "the pre-trade checkup for every tokenized stock on Solana"
 
 | # | Item | Classification | Phase-1 disposition |
 |---|---|---|---|
-| C1 | TSLA/SPY, six-variant catalogue, additional assets/issuers | HACKATHON-ONLY → **PROMOTE** | Full Solana tokenized catalogue (xStocks + Ondo; stocks/ETFs/commodities via `/rwas/list` `asset_type`) driven by the already asset-generic verification pipeline. New issuer ⇒ verify identity/multiplier/pause semantics once via a Day-1-style gate, then catalogue-entry. Single-asset is not production-viable: the user's second question is always another ticker, and search demand is "tokenized stocks," not "NVDAx." |
+| C1 | TSLA/SPY, six-variant catalogue, additional assets/issuers | ~~HACKATHON-ONLY → PROMOTE~~ → **moved into Phase 0 (ADR-011)** for the default `[NVDA, TSLA]`; the remainder stays Phase 1 | **In slice (ADR-011):** config-driven default `[NVDA, TSLA]` running the identical pipeline behind the frozen judge path, each asset gated once before catalogue-entry. **Phase 1:** the full Solana tokenized catalogue (xStocks + Ondo; stocks/ETFs/commodities via `/rwas/list` `asset_type`) beyond that default. New issuer ⇒ verify identity/multiplier/pause semantics once via a Day-1-style gate, then catalogue-entry. Single-asset is not production-viable: the user's second question is always another ticker, and search demand is "tokenized stocks," not "NVDAx." |
 | C3 | Extra pool-trade analysis beyond the 24h gate | HACKATHON-ONLY → **PROMOTE** | Sellability module: size-aware quotes at canonical sizes, spread history from OHLCV, depth curves. The 24h window becomes a configurable freshness policy, not a hardcoded constant. |
 | C4 | Ondo API-key/multiplier/quote integration | HACKATHON-ONLY → **PROMOTE (lite first)** | Issuer-quote integration where obtainable, plus **quote-entry comparison** before any API: user pastes the Ondo quote they received; StockSense compares it against the NVDAx all-in receipt and reference. Cheap, honest, useful; cannot leave half the market as "go ask the issuer." |
-| C5 | Devnet/mainnet signing, broadcasting | HACKATHON-ONLY → **PROMOTE** | **User-wallet-signed execution hand-off**: the app assembles the same verified unsigned transaction and hands it to the user's connected wallet; keys never touch the app. The single most important production delta — a receipt nobody can act on is a brochure. |
+| C5 | Devnet/mainnet signing, broadcasting | HACKATHON-ONLY → **PROMOTE** | **User-wallet-signed execution hand-off**: the app assembles the same verified unsigned transaction and hands it to the user's connected wallet; keys never touch the app. The single most important production delta — a receipt nobody can act on is a brochure. **Sequenced after region-gating design work lands** (ADR-011): signing is an acquisition path and collapses ADR-005's legal basis for the no-region-gate decision (xStocks unavailable in US/UK/CA/AU; US judges must not be locked out of the demo). |
 | C11 | Full historical corporate-action accounting / backtesting | KEEP-OUT (v1); **PROMOTE (lite slice)** | Production v1 promotes only the event-history slice for the selected token ("what changed recently and does it affect my units"). Full accounting is tax-product territory. |
 | C12 | Universal eligibility check | KEEP-OUT as a "check"; **PROMOTE display** | No legal claims. Phase 1 ships **region-awareness display**: declared region → issuer-published restrictions rendered side-by-side with links to official lists (CoinGecko Excluded Countries article, xStocks/Ondo docs), always labelled "not a legal determination." |
 | C13 | IEX-only Alpaca Basic reference feed | HACKATHON-ONLY → **PROMOTE** | Licensed consolidated feed (Algo Trader Plus or equivalent). Shipping IEX-only premiums to real deciders misprices vs NBBO; the Day-1 semantics gate becomes recurring feed QA. |
@@ -195,7 +197,7 @@ Also in Phase 1 (additive surface, judge path untouched): saved/shareable receip
 
 ## 8. MVP non-goals and anti-goals
 
-**Non-goals for the MVP** (may be revisited only via the phase table above, never to redefine completion of the judge path): TSLA/SPY and the six-variant catalogue; top-holder/concentration analysis and pool-trade analysis beyond the minimum NVDAx evidence; Ondo API-key/multiplier/quote integration; devnet signing, test-token transfers, mainnet signing, broadcasting; portfolio tracking, PnL, alerts, watchlists, historical charts, screeners; fiat onboarding, KYC, custody, redemption processing; pre-IPO tokens, perpetuals, prediction markets, non-Solana chains, other issuers; full historical corporate-action accounting; post-MVP stretch work presented as a requirement.
+**Non-goals for the MVP** (may be revisited only via the phase table above, never to redefine completion of the judge path): SPY and the six-variant catalogue beyond the configured default `[NVDA, TSLA]` (ADR-011 defines the in-slice catalogue and its per-asset gate); top-holder/concentration analysis and pool-trade analysis beyond the minimum NVDAx evidence; Ondo API-key/multiplier/quote integration; devnet signing, test-token transfers, mainnet signing, broadcasting (the preview is unsigned for every catalogue asset); portfolio tracking, PnL, alerts, watchlists, historical charts, screeners; fiat onboarding, KYC, custody, redemption processing; pre-IPO tokens, perpetuals, prediction markets, non-Solana chains, issuers without a passed gate; full historical corporate-action accounting; post-MVP stretch work presented as a requirement.
 
 **Anti-goals:** no arbitrage framing (an onchain wallet cannot simultaneously sell the underlying share to capture a premium); no raw-token-equals-one-share assumption and no second application of the dividend multiplier; no last-trade price presented as an executable buy/sell price; no Ondo pool premium when the meaningful price is an issuer-generated quote; no silent substitution of a different RWA ID, issuer, ticker, or mint; no fabricated reference price, quote, devnet xStock, corporate-action adjustment, or API availability; no bypass of issuer KYC, regional restrictions, whitelists, transfer hooks, or trading pauses; no LLM-generated numerical result or unsourced risk statement (templates are deterministic and reviewed; LLM text is optional explanation, never a source of fact); no vague "manual review" gate and no optional-region-versus-disabled-preview contradiction.
 
@@ -205,7 +207,7 @@ Also in Phase 1 (additive surface, judge path untouched): saved/shareable receip
 
 ### 9.1 Hackathon definition of done (condensed)
 
-1. NVDAx resolved canonically (CoinGecko RWA/issuer/mint) and verified against issuer documentation; NVDAon identity/terms verified for the educational branch; no guessed identifiers.
+1. NVDAx resolved canonically (CoinGecko RWA/issuer/mint) and verified against issuer documentation; NVDAon identity/terms verified for the educational branch; no guessed identifiers. Every other default-catalogue asset (TSLA) resolved and gated through the identical pipeline (SPEC-BE §2.3) with evidence under `evidence/catalogue/<symbol>/`; out-of-catalogue requests block with `UNSUPPORTED_ASSET`.
 2. Complete flow: novice moves from NVDA selection to comparison, $100 all-in premium, risk review, receipt, funded-taker preflight, unsigned preview; NVDAon's quote-unavailable branch demonstrated, not hidden.
 3. Region policy recorded per RECTOR decision; no eligibility claim; no private key in the app; arbitrary unfunded wallets not assumed to work.
 4. Day-1 Gates A/B/C passed with recorded evidence and stop-and-fix resolutions.
@@ -303,7 +305,7 @@ Two distinct obligations must never be conflated:
 | 5 | Reference-data arrangement: keep Alpaca Basic/IEX, or approve Algo Trader Plus/licensed alternative (incl. display/redistribution terms) | Pending | Keep Basic/IEX for the slice (recommended MVP); decide paid feed for Phase 1 |
 | 6 | Jupiter access: keyless with 30-rpm budget, or optional Jupiter Free key | **PROPOSED/PENDING** | Keyless queue (24 + 6 reserved); Free key only if RECTOR approves the account; paid tiers not required |
 | 7 | Public disclosure and submission materials (live URL, repo, video, manifest, funded-taker address evidence) | Pending | Approve full public disclosure |
-| 8 | Future expansion or safety-boundary change (TSLA/SPY, NVDAon API, extra analysis, any signing path) | Pending | None before submission; each requires a new explicit decision |
+| 8 | Future expansion or safety-boundary change (catalogue beyond the default `[NVDA, TSLA]`, NVDAon API, extra analysis, any signing path) | Pending | None before submission; each requires a new explicit decision (ADR-011 defines the in-slice default and its per-asset gate) |
 
 ---
 

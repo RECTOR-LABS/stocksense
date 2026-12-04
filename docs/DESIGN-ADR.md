@@ -8,18 +8,18 @@
 
 ## ADR-001 — NVDA-only scope lock
 
-**Status:** Accepted (builder-settled; concept approval itself is RECTOR decision §19.2.1)
+**Status:** Accepted (judge-path lock unchanged; catalogue breadth revised by ADR-011 — configured default is `[NVDA, TSLA]` with the judge path still NVDA-only)
 
 **Context.** The Consumer track rewards a clear 3-minute story and depth of execution. Tokenized-equity support spans multiple underlyings and two issuer families (xStocks, Ondo). Supporting a catalogue in 14 days would spread verification work thin and multiply failure surface (corporate actions, calendars, issuer quirks per asset).
 
-**Decision.** NVDA is the only mandatory underlying asset for the hackathon slice. NVDAx (xStocks) receives the complete verified comparison, decision receipt, and unsigned/simulated preview. NVDAon (Ondo) receives only identity/terms verification and the honest quote-unavailable branch. TSLA, SPY, and the six-variant catalogue are non-goals for the slice.
+**Decision.** NVDA is the only mandatory underlying asset for the hackathon slice: the binding judge path is NVDA-only. NVDAx (xStocks) receives the complete verified comparison, decision receipt, and unsigned/simulated preview. NVDAon (Ondo) receives only identity/terms verification and the honest quote-unavailable branch. A catalogue beyond the judge path is admitted only as the config-driven expansion of ADR-011 (default `[NVDA, TSLA]`, identical pipeline, per-asset gate); SPY and the six-variant catalogue remain non-goals.
 
 **Consequences.**
 - Verification depth (canonical identity, every-hop pool gate, trade evidence, transferHook, multiplier semantics) is achievable and demonstrable on one asset.
-- Honest limitation: single-asset coverage is not production-viable — the user's second question is always another ticker, and search demand is "tokenized stocks," not "NVDAx." This is owned, not hidden: expansion is Phase 1's catalogue promotion (findings C1), enabled because the verification pipeline is already asset-generic.
-- Any expansion before submission requires a new explicit RECTOR decision and cannot be treated as an implementation shortcut.
+- Honest limitation: single-asset coverage is not production-viable — the user's second question is always another ticker, and search demand is "tokenized stocks," not "NVDAx." This is owned, not hidden: the slice mitigates it with the ADR-011 catalogue default `[NVDA, TSLA]` running the already asset-generic pipeline, and production generalizes it to the full catalogue (findings C1).
+- Any expansion beyond the configured default before submission requires a new explicit RECTOR decision and cannot be treated as an implementation shortcut.
 
-**Alternatives.** Two-asset scope (NVDA + TSLA): rejected — doubles reference/calendar/issuer verification for marginal demo value. Full catalogue: rejected — dilutes the story, multiplies failure modes, invites the "directory" collision the product must avoid.
+**Alternatives.** Two-asset scope with per-asset code paths: rejected (at ADR-001's original time) — doubled reference/calendar/issuer verification before the pipeline was proven; revised by ADR-011 once the asset-generic pipeline made the marginal cost one gate run. Full catalogue: rejected — dilutes the story, multiplies failure modes, invites the "directory" collision the product must avoid.
 
 ---
 
@@ -176,8 +176,8 @@
 
 | Phase | Item | From findings |
 |---|---|---|
-| Phase 1 (production v1 — "the pre-trade checkup for every tokenized stock on Solana") | Full Solana catalogue via the asset-generic pipeline | C1 |
-| Phase 1 | User-wallet-signed execution hand-off (same verified unsigned tx → connected wallet; keys never touch the app) | C5, C15 |
+| Phase 1 (production v1 — "the pre-trade checkup for every tokenized stock on Solana") | Full Solana catalogue via the asset-generic pipeline **beyond the in-slice default `[NVDA, TSLA]`** (in-slice expansion: ADR-011) | C1 |
+| Phase 1 | User-wallet-signed execution hand-off (same verified unsigned tx → connected wallet; keys never touch the app) **after region-gating design work lands** — signing creates an acquisition path that collapses ADR-005's no-region-gate basis (ADR-011) | C5, C15 |
 | Phase 1 | Licensed consolidated reference feed; Day-1 gate becomes recurring feed QA | C13 |
 | Phase 1 | Region-awareness display (official lists side-by-side; "not a legal determination") | C12 |
 | Phase 1 | Ondo quote-entry comparison (user pastes the quote; compared against the receipt) before any API integration | C4 |
@@ -193,4 +193,25 @@
 
 **Consequences.** Phase 1 is roughly a quarter of small-team work because the verification pipeline is already asset-generic; the balloon risk lives in Phase 2 breadth and is sequenced. Judge-path integrity is preserved: every Phase-1 item is additive surface, not a change to the NVDA gates.
 
-**Alternatives.** Building catalogue/signing/region engine into the slice: rejected (ADR-001/002; dilutes the 3-minute story, adds failure surface). Leaving production unnamed: rejected — the review's core finding is that the slice is a good hackathon bet and an incomplete product; the phase plan is what makes it a product.
+**Alternatives.** Building signing or a region engine into the slice: rejected (ADR-002/005; dilutes the 3-minute story, adds failure surface). Building a full catalogue into the slice: rejected at ADR-001's scope; revised by ADR-011 to the bounded, gated default `[NVDA, TSLA]`. Leaving production unnamed: rejected — the review's core finding is that the slice is a good hackathon bet and an incomplete product; the phase plan is what makes it a product.
+
+---
+
+## ADR-011 — Catalogue expansion in the slice, signing deferred
+
+**Status:** Accepted for the slice (supersedes ADR-001's two-asset rejection for C1 only; ADR-002 boundary unchanged)
+
+**Context.** ADR-001 locked the slice to NVDA-only because a full catalogue would spread verification thin in 14 days. That reasoning holds against the *full* catalogue (six variants, every issuer family), but the review's C1 finding also established the opposite fact: single-asset coverage is not viable — the user's second question is always another ticker, and search demand is "tokenized stocks," not "NVDAx." The verification pipeline (canonical CoinGecko identity, multiplier/session gates, every-hop route gate, onchain pause/hook checks, receipt) is already asset-generic; refusing a second asset means refusing to flip a config switch, not refusing real work.
+
+**Decision.** Catalogue expansion enters the hackathon slice as a **config-driven asset list, default `[NVDA, TSLA]`**, with every configured asset running the identical pipeline (SPEC-BE §2.3) and the binding judge path frozen verbatim on **NVDA, $100 default**. A new asset enters the catalogue only after passing the same Day-1-style gate once for its own mints and issuer fixture (evidence under `evidence/catalogue/<symbol>/`); a failed catalogue-entry gate means the asset is never admitted and requests for it block with `UNSUPPORTED_ASSET` — no degraded pipeline, no similarly named substitute, and (per SPEC-BE §2.3) never as a runtime reason: an admitted asset's runtime failures return their exact `CG_*`/`ONCHAIN_*`/`MULTIPLIER_CONFLICT` reason. The second-issuer comparison is asset-generic: a verified second issuer runs the comparison branch, otherwise the screen renders the single-issuer state. SPY and everything beyond the configured list stays out.
+
+**Signing is explicitly NOT part of this expansion.** The preview remains unsigned/simulated for every asset, including TSLA. The reason is the region basis, recorded here verbatim from ADR-005's context: the no-region-gate decision is legally defensible **only** while no acquisition path exists — xStocks are unavailable in the US/UK/Canada/Australia and Ondo prohibits US persons and other restricted jurisdictions (CoinGecko's [Excluded Countries List](https://support.coingecko.com/hc/en-us/articles/51759637961881-Excluded-Countries-List) governs builder eligibility separately). A user-wallet-signed hand-off is precisely such an acquisition path: it would collapse ADR-005's basis, force region-gating design to land first, and risk locking a US judge out of the demo with an acquisition suggestion on screen. User-wallet-signed hand-off therefore stays a **production v1** promotion (C5), sequenced after region-gating design work — not deferred indefinitely, and not smuggled into the slice via the catalogue.
+
+**Consequences.**
+- The judge sees NVDA as the default and one more verified asset (TSLA) proving the pipeline generalizes — differentiation evidence clones lack, at bounded cost: one extra set of gates, ~14–22 additional CoinGecko calls per cold flow (under 0.01% of the Analyst allowance; shared catalogue calls deduplicate across assets).
+- The 3-minute story is unchanged: every scene, gate, and fixture stays NVDA; TSLA appears as the switcher's second card and one identical-pipeline demonstration, never as the demo's spine.
+- ADR-001's "two-asset scope: rejected" alternative is hereby revised: rejected then (verification depth first), accepted now (pipeline proven, marginal cost bounded). ADR-001's NVDA-only judge-path lock is untouched.
+- The `BlockedReceipt.reason` enum needs no new values; `UNSUPPORTED_ASSET` already covers every failure shape.
+- Signing remains out of the slice with a strengthened rationale: unsigned preview + no acquisition path is what keeps the no-region-gate posture (ADR-005) honest for US/UK/CA/AU-restricted xStocks.
+
+**Alternatives.** Full six-variant catalogue in the slice: rejected — the original ADR-001 reasoning holds; every issuer family multiplies gates and failure surface. TSLA without its own gate: rejected — an unverified catalogue entry is exactly the spoofed-identity risk the product exists to prevent. Catalogue + signing hand-off together: rejected — the acquisition path collapses ADR-005's region basis before region-gating design exists (this ADR's core finding). Two separate catalogue entries per asset with per-asset code paths: rejected — the pipeline is already asset-generic; branching it would be a second convention and a correctness hazard.
