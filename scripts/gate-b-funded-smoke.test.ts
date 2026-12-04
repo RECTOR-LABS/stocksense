@@ -7,21 +7,25 @@ import { TOKEN_2022_PROGRAM_ID } from "@solana/spl-token";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Mock } from "vitest";
 
-import { offlineCgFetch } from "./gate-a-route-coverage";
+import { FROZEN_FIXTURE_NOW_MS, USDC_MINT, offlineCgFetch } from "./gate-a-route-coverage";
 import {
   OFFLINE_TAKER_PUBLIC_ADDRESS,
   assertModeManual,
   assertNoReceiverOrPayer,
   buildNoSigningNeedles,
   classifyOrderFailure,
+  createGateSolanaRpc,
   decodeAndSimulate,
+  fetchTakerOrder,
   offlineGateBFetch,
   runGateB,
   runNoSigningGuard,
 } from "./gate-b-funded-smoke";
+import { GateSolanaRpcError } from "./gate-b-funded-smoke";
 
 const FIXTURE_DIR = join("fixtures", "providers", "jupiter");
 const SOLANA_FIXTURE_DIR = join("fixtures", "solana");
+const NVDA_X_FIXTURE_MINT = "FxtureNVDaXMintFxtureNVDaXMint11111";
 
 function readFixture<T>(dir: string, name: string): T {
   return JSON.parse(readFileSync(join(dir, name), "utf8")) as T;
@@ -45,6 +49,17 @@ function stubRpc(value: SimulateValueFixture) {
   };
 }
 
+interface TokenAccountFixture {
+  pubkey?: string;
+  account?: {
+    data?: {
+      parsed?: {
+        info?: { tokenAmount?: { amount?: string; decimals?: number; uiAmount?: number | null } };
+      };
+    };
+  };
+}
+
 interface StubReply {
   status: number;
   body: unknown;
@@ -60,14 +75,18 @@ function httpReply(reply: StubReply): Response {
 }
 
 /** Stub fetch serving the committed gate B fixtures plus gate A's CG routes. */
-function stubGateBFetch(orderFixture: string = "order-with-taker.json"): Mock {
+function stubGateBFetch(
+  orderFixture: string = "order-with-taker.json",
+  mutateOrder?: (order: Record<string, unknown>) => void,
+): Mock {
   const cg = offlineCgFetch();
   const fn = vi.fn(async (input: string | URL | Request): Promise<Response> => {
     const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
     const path = new URL(url).pathname;
     if (path === "/swap/v2/order") {
-      const body = readFileSync(join(FIXTURE_DIR, orderFixture), "utf8");
-      return httpReply({ status: 200, body: JSON.parse(body) });
+      const order = readFixture<Record<string, unknown>>(FIXTURE_DIR, orderFixture);
+      mutateOrder?.(order);
+      return httpReply({ status: 200, body: order });
     }
     return cg(input);
   });
@@ -75,34 +94,59 @@ function stubGateBFetch(orderFixture: string = "order-with-taker.json"): Mock {
   return fn;
 }
 
+/** Stub fetch routed by URL test, capturing every call (request-shape tests). */
+function stubCapturingFetch(route: (url: URL) => StubReply | undefined): Mock {
+  const fn = vi.fn(async (input: string | URL | Request): Promise<Response> => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    const reply = route(new URL(url));
+    if (reply === undefined) return httpReply({ status: 404, body: { error: "unrouted" } });
+    return httpReply(reply);
+  });
+  vi.stubGlobal("fetch", fn);
+  return fn;
+}
+
+/** Widens the stub's declared input back to the wire shape (URL, init). */
+function firstFetchCall(fn: Mock): [string, RequestInit] {
+  return fn.mock.calls[0] as unknown as [string, RequestInit];
+}
+
+/** True when any captured fetch call went to Jupiter. */
+function anyJupiterCall(fn: Mock): boolean {
+  return fn.mock.calls.some((call) => String(call[0]).includes("jup.ag"));
+}
+
 /**
  * Offline RPC over the committed sanitized Solana fixtures, with per-test
- * overrides for shortfall and missing-ATA cases.
+ * overrides for shortfalls and missing token accounts.
  */
-function offlineRpc(overrides: Record<string, unknown> = {}) {
-  const fixture = readFixture<Record<string, unknown>>(
-    SOLANA_FIXTURE_DIR,
-    "preflight-balances.json",
-  );
-  const merged = { ...fixture, ...overrides };
-  const balances = merged.getTokenAccountsByOwner as {
-    value: Array<{ account: { data: { parsed: { info: { tokenAmount: { amount: string } } } } } }>;
-  };
+function offlineRpc(
+  overrides: {
+    solBalance?: number;
+    usdcAccounts?: TokenAccountFixture[];
+    outputAccounts?: TokenAccountFixture[];
+  } = {},
+) {
+  const fixture = readFixture<{
+    getBalance: { context: { slot: number }; value: number };
+    usdcTokenAccounts: { value: TokenAccountFixture[] };
+    outputTokenAccounts: { value: TokenAccountFixture[] };
+  }>(SOLANA_FIXTURE_DIR, "preflight-balances.json");
+  const usdc = overrides.usdcAccounts ?? fixture.usdcTokenAccounts.value;
+  const output = overrides.outputAccounts ?? fixture.outputTokenAccounts.value;
   const simulate = readFixture<{ result: { value: SimulateValueFixture } }>(
     SOLANA_FIXTURE_DIR,
     "simulate-ok.json",
   ).result.value;
   return {
     async getBalance() {
-      const reply = merged.getBalance as { context: { slot: number }; value: number };
-      return { slot: reply.context.slot, lamports: reply.value };
+      return {
+        slot: fixture.getBalance.context.slot,
+        lamports: overrides.solBalance ?? fixture.getBalance.value,
+      };
     },
-    async getUsdcTokenAccounts() {
-      return balances.value;
-    },
-    async getMinimumBalanceForRentExemption(size: number) {
-      if (size !== 165) throw new Error(`unexpected rent query size ${size}`);
-      return merged.minimumBalanceForRentExemption165 as number;
+    async getTokenAccountsByOwner(_owner: string, mint: string) {
+      return mint === USDC_MINT ? usdc : output;
     },
     async simulateTransaction() {
       return simulate;
@@ -111,6 +155,7 @@ function offlineRpc(overrides: Record<string, unknown> = {}) {
 }
 
 const FAST = { backoff: { baseMs: 1 } };
+const FROZEN_CLOCK = { nowMs: FROZEN_FIXTURE_NOW_MS };
 
 /** Gate A's sanitized hook program stands in for the mint's onchain hook. */
 const HOOK_PROGRAM = "FxtureHookProgramFxtureHookProgram11111";
@@ -284,6 +329,153 @@ describe("classifyOrderFailure", () => {
   });
 });
 
+describe("fetchTakerOrder live request shape", () => {
+  it("sends the seven-param ADR-007 query with the taker and no override keys", async () => {
+    const fn = stubCapturingFetch((url) =>
+      url.pathname === "/swap/v2/order"
+        ? {
+            status: 200,
+            body: readFixture<Record<string, unknown>>(FIXTURE_DIR, "order-with-taker.json"),
+          }
+        : undefined,
+    );
+    const outcome = await fetchTakerOrder(OFFLINE_TAKER_PUBLIC_ADDRESS, NVDA_X_FIXTURE_MINT, FAST);
+    expect(outcome.ok).toBe(true);
+    const [urlArg, init] = firstFetchCall(fn);
+    const url = String(urlArg);
+    expect(url.startsWith("https://api.jup.ag/swap/v2/order?")).toBe(true);
+    const requested = new URL(url);
+    expect(requested.pathname).toBe("/swap/v2/order");
+    const params = requested.searchParams;
+    expect(params.get("inputMint")).toBe(USDC_MINT);
+    expect(params.get("outputMint")).toBe(NVDA_X_FIXTURE_MINT);
+    expect(params.get("amount")).toBe("100000000");
+    expect(params.get("slippageBps")).toBe("50");
+    expect(params.get("excludeRouters")).toBe("jupiterz");
+    expect(params.get("taker")).toBe(OFFLINE_TAKER_PUBLIC_ADDRESS);
+    expect([...params.keys()].sort()).toEqual(
+      ["amount", "excludeRouters", "inputMint", "outputMint", "slippageBps", "taker"].sort(),
+    );
+    expect(["receiver", "payer"].filter((key) => params.has(key))).toEqual([]);
+    expect(init.headers).toEqual({ accept: "application/json" });
+    expect(outcome.responseCarries).toEqual([]);
+  });
+
+  it("returns a structured failure preserving the errorCode on a 400 rejection", async () => {
+    stubCapturingFetch(() => ({
+      status: 400,
+      body: { error: "order rejected", errorCode: 2, requestId: "req-400" },
+    }));
+    const outcome = await fetchTakerOrder(OFFLINE_TAKER_PUBLIC_ADDRESS, NVDA_X_FIXTURE_MINT, FAST);
+    expect(outcome.ok).toBe(false);
+    expect(outcome.failure?.errorCode).toBe(2);
+    expect(outcome.failure?.error).toBe("order rejected");
+    expect(outcome.failure?.requestId).toBe("req-400");
+  });
+
+  it("reports receiver echoes from the raw response", async () => {
+    stubCapturingFetch((url) =>
+      url.pathname === "/swap/v2/order"
+        ? {
+            status: 200,
+            body: {
+              ...readFixture<Record<string, unknown>>(FIXTURE_DIR, "order-with-taker.json"),
+              receiver: "FxtureReceiverFxtureReceiverFxtureReceiver111",
+            },
+          }
+        : undefined,
+    );
+    const outcome = await fetchTakerOrder(OFFLINE_TAKER_PUBLIC_ADDRESS, NVDA_X_FIXTURE_MINT, FAST);
+    expect(outcome.ok).toBe(true);
+    expect(outcome.responseCarries).toEqual(["receiver"]);
+  });
+});
+
+describe("createGateSolanaRpc envelopes", () => {
+  it("sends the getBalance JSON-RPC envelope", async () => {
+    const fn = stubCapturingFetch(() => ({
+      status: 200,
+      body: { jsonrpc: "2.0", id: 1, result: { context: { slot: 42 }, value: 1234 } },
+    }));
+    const rpc = createGateSolanaRpc("https://rpc.invalid", FAST);
+    const balance = await rpc.getBalance(OFFLINE_TAKER_PUBLIC_ADDRESS);
+    expect(balance).toEqual({ slot: 42, lamports: 1234 });
+    const [url, init] = firstFetchCall(fn);
+    expect(url).toBe("https://rpc.invalid");
+    expect(init.method).toBe("POST");
+    expect(init.headers).toEqual({
+      "content-type": "application/json",
+      accept: "application/json",
+    });
+    expect(JSON.parse(String(init.body))).toEqual({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "getBalance",
+      params: [OFFLINE_TAKER_PUBLIC_ADDRESS],
+    });
+  });
+
+  it("sends the mint-filtered getTokenAccountsByOwner envelope", async () => {
+    const fn = stubCapturingFetch(() => ({
+      status: 200,
+      body: { jsonrpc: "2.0", id: 1, result: { value: [] } },
+    }));
+    const rpc = createGateSolanaRpc("https://rpc.invalid", FAST);
+    const accounts = await rpc.getTokenAccountsByOwner(
+      OFFLINE_TAKER_PUBLIC_ADDRESS,
+      NVDA_X_FIXTURE_MINT,
+    );
+    expect(accounts).toEqual([]);
+    const [, init] = firstFetchCall(fn);
+    expect(JSON.parse(String(init.body))).toEqual({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "getTokenAccountsByOwner",
+      params: [
+        OFFLINE_TAKER_PUBLIC_ADDRESS,
+        { mint: NVDA_X_FIXTURE_MINT },
+        { encoding: "jsonParsed" },
+      ],
+    });
+  });
+
+  it("sends the unsigned simulateTransaction envelope with the exact options", async () => {
+    const fn = stubCapturingFetch(() => ({
+      status: 200,
+      body: { jsonrpc: "2.0", id: 1, result: { value: { err: null, logs: ["ok"] } } },
+    }));
+    const rpc = createGateSolanaRpc("https://rpc.invalid", FAST);
+    const tx = readFixture<{ transaction: string }>(
+      FIXTURE_DIR,
+      "order-with-taker.json",
+    ).transaction;
+    const value = await rpc.simulateTransaction(tx, {
+      sigVerify: false,
+      replaceRecentBlockhash: true,
+    });
+    expect(value).toEqual({ err: null, logs: ["ok"], unitsConsumed: undefined });
+    const [, init] = firstFetchCall(fn);
+    expect(JSON.parse(String(init.body))).toEqual({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "simulateTransaction",
+      params: [tx, { sigVerify: false, replaceRecentBlockhash: true, encoding: "base64" }],
+    });
+  });
+
+  it("wraps HTTP failures as GateSolanaRpcError carrying status and body summary", async () => {
+    stubCapturingFetch(() => ({ status: 503, body: { error: "node is behind" } }));
+    const rpc = createGateSolanaRpc("https://rpc.invalid", FAST);
+    const err = await rpc.getBalance(OFFLINE_TAKER_PUBLIC_ADDRESS).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(GateSolanaRpcError);
+    const rpcError = err as GateSolanaRpcError;
+    expect(rpcError.method).toBe("getBalance");
+    expect(rpcError.code).toBe(503);
+    expect(rpcError.message).toContain("getBalance rpc error: HTTP 503 after bounded backoff");
+    expect(rpcError.message).toContain("node is behind");
+  });
+});
+
 describe("buildNoSigningNeedles / runNoSigningGuard", () => {
   // The needles are built from fragments at runtime so this file (and every
   // file under scripts/ and src/) never carries the joined forms.
@@ -342,7 +534,12 @@ describe("runGateB (offline fixtures)", () => {
     const fetchFn = stubGateBFetch();
     const root = await mkdtemp(join(tmpdir(), "gate-b-offline-"));
     try {
-      const result = await runGateB({ offlineFixtures: true, evidenceRoot: root, ...FAST });
+      const result = await runGateB({
+        offlineFixtures: true,
+        evidenceRoot: root,
+        ...FAST,
+        ...FROZEN_CLOCK,
+      });
       expect(result.pass).toBe(true);
       expect(result.resolution).toBeUndefined();
       expect(result.summary).toBe(
@@ -357,11 +554,16 @@ describe("runGateB (offline fixtures)", () => {
       expect(evidence.takerPublicAddress).toBe(OFFLINE_TAKER_PUBLIC_ADDRESS);
       const preflight = evidence.preflight as Record<string, unknown>;
       expect(preflight.sufficient).toBe(true);
+      expect(preflight.outputMint).toBe(NVDA_X_FIXTURE_MINT);
       expect(preflight.actualUsdcBase).toBe("250000000");
       expect(preflight.requiredUsdcBase).toBe("101000000");
       expect(preflight.actualSolLamports).toBe("1500000000");
-      expect(preflight.requiredSolLamports).toBe("155000");
+      // The fixture taker holds no output ATA: rent folds into the requirement
+      // on this passing run (5000 + 100000 + 2072800 + 10000).
       expect(preflight.usdcAtaExists).toBe(true);
+      expect(preflight.outputAtaExists).toBe(false);
+      expect(preflight.ataRentLamports).toBe("2072800");
+      expect(preflight.requiredSolLamports).toBe("2187800");
       expect(typeof preflight.slot).toBe("number");
       expect(preflight.freshUntilUtc).toBeDefined();
       const order = evidence.order as Record<string, unknown>;
@@ -388,6 +590,44 @@ describe("runGateB (offline fixtures)", () => {
     }
   });
 
+  it("requires no ATA rent when the output token account exists", async () => {
+    stubGateBFetch();
+    const root = await mkdtemp(join(tmpdir(), "gate-b-ata-"));
+    try {
+      const rpc = offlineRpc({
+        outputAccounts: [
+          {
+            pubkey: "FxtureNvdaXAtaFxtureNvdaXAtaFxtureNvda111",
+            account: {
+              data: {
+                parsed: { info: { tokenAmount: { amount: "0", decimals: 6, uiAmount: 0 } } },
+              },
+            },
+          },
+        ],
+      });
+      const result = await runGateB({
+        offlineFixtures: true,
+        evidenceRoot: root,
+        rpc,
+        ...FAST,
+        ...FROZEN_CLOCK,
+      });
+      expect(result.pass).toBe(true);
+      const evidence = JSON.parse(await readFile(result.evidencePath as string, "utf8")) as Record<
+        string,
+        unknown
+      >;
+      const preflight = evidence.preflight as Record<string, unknown>;
+      expect(preflight.outputAtaExists).toBe(true);
+      expect(preflight.ataRentLamports).toBe("0");
+      // 5000 signature + 100000 prioritization estimate + 10000 margin.
+      expect(preflight.requiredSolLamports).toBe("115000");
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
   it("aborts on an unexecutable order, preserving the code, never producing a preview", async () => {
     const fetchFn = stubGateBFetch("order-error-codes.json");
     const root = await mkdtemp(join(tmpdir(), "gate-b-error-"));
@@ -397,6 +637,7 @@ describe("runGateB (offline fixtures)", () => {
         evidenceRoot: root,
         rpc: offlineRpc(),
         ...FAST,
+        ...FROZEN_CLOCK,
       });
       expect(result.pass).toBe(false);
       expect(result.resolution).toContain("FUNDED_TAKER_INSUFFICIENT");
@@ -414,38 +655,98 @@ describe("runGateB (offline fixtures)", () => {
     }
   });
 
-  it("aborts before any fetch when the USDC balance is one base unit short", async () => {
+  it("gives a non-insufficiency errorCode its own resolution", async () => {
+    stubGateBFetch("order-error-codes.json", (order) => {
+      order.errorCode = 7;
+    });
+    const root = await mkdtemp(join(tmpdir(), "gate-b-code7-"));
+    try {
+      const result = await runGateB({
+        offlineFixtures: true,
+        evidenceRoot: root,
+        rpc: offlineRpc(),
+        ...FAST,
+        ...FROZEN_CLOCK,
+      });
+      expect(result.pass).toBe(false);
+      expect(result.resolution).toContain("errorCode=7");
+      expect(result.resolution).not.toContain("FUNDED_TAKER_INSUFFICIENT");
+      const evidence = JSON.parse(await readFile(result.evidencePath as string, "utf8")) as Record<
+        string,
+        unknown
+      >;
+      expect((evidence.orderFailure as Record<string, unknown>).errorCode).toBe(7);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("records a structured orderFailure for a 4xx Jupiter rejection", async () => {
+    const fn = stubGateBFetch();
+    fn.mockImplementation(async (input: string | URL | Request): Promise<Response> => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      if (new URL(url).pathname === "/swap/v2/order") {
+        return httpReply({
+          status: 400,
+          body: { error: "taker order rejected", errorCode: 2, requestId: "req-400" },
+        });
+      }
+      return offlineCgFetch()(input);
+    });
+    const root = await mkdtemp(join(tmpdir(), "gate-b-400-"));
+    try {
+      const result = await runGateB({
+        offlineFixtures: true,
+        evidenceRoot: root,
+        rpc: offlineRpc(),
+        ...FAST,
+        ...FROZEN_CLOCK,
+      });
+      expect(result.pass).toBe(false);
+      expect(result.resolution).toContain("FUNDED_TAKER_INSUFFICIENT");
+      expect(result.resolution).toContain("errorCode=2");
+      const evidence = JSON.parse(await readFile(result.evidencePath as string, "utf8")) as Record<
+        string,
+        unknown
+      >;
+      const failure = evidence.orderFailure as Record<string, unknown>;
+      expect(failure.errorCode).toBe(2);
+      expect(failure.requestId).toBe("req-400");
+      expect(evidence.simulation).toBeUndefined();
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("aborts on a USDC balance one base unit short, before any Jupiter call", async () => {
     const fetchFn = stubGateBFetch();
     const root = await mkdtemp(join(tmpdir(), "gate-b-usdc-"));
     try {
       const rpc = offlineRpc({
-        getTokenAccountsByOwner: {
-          context: { slot: 300123456 },
-          value: [
-            {
-              pubkey: "FxtureUsdcAtaFxtureUsdcAtaFxtureUsdcAta111",
-              account: {
-                data: {
-                  parsed: {
-                    info: {
-                      tokenAmount: { amount: "100999999", decimals: 6, uiAmount: 100.999999 },
-                    },
-                  },
+        usdcAccounts: [
+          {
+            pubkey: "FxtureUsdcAtaFxtureUsdcAtaFxtureUsdcAta111",
+            account: {
+              data: {
+                parsed: {
+                  info: { tokenAmount: { amount: "100999999", decimals: 6, uiAmount: 100.999999 } },
                 },
               },
             },
-          ],
-        },
+          },
+        ],
       });
       const result = await runGateB({
         offlineFixtures: true,
         evidenceRoot: root,
         rpc,
         ...FAST,
+        ...FROZEN_CLOCK,
       });
       expect(result.pass).toBe(false);
       expect(result.resolution).toContain("FUNDED_TAKER_INSUFFICIENT");
-      expect(fetchFn).not.toHaveBeenCalled();
+      // Identity resolution reads CoinGecko, but no Jupiter order is built.
+      expect(anyJupiterCall(fetchFn)).toBe(false);
       const evidence = JSON.parse(await readFile(result.evidencePath as string, "utf8")) as Record<
         string,
         unknown
@@ -459,15 +760,21 @@ describe("runGateB (offline fixtures)", () => {
     }
   });
 
-  it("aborts when the SOL balance cannot cover fees and rent", async () => {
+  it("aborts when the SOL balance cannot cover fees, rent, and margin", async () => {
     const fetchFn = stubGateBFetch();
     const root = await mkdtemp(join(tmpdir(), "gate-b-sol-"));
     try {
-      const rpc = offlineRpc({ getBalance: { context: { slot: 300123456 }, value: 100000 } });
-      const result = await runGateB({ offlineFixtures: true, evidenceRoot: root, rpc, ...FAST });
+      const rpc = offlineRpc({ solBalance: 100000 });
+      const result = await runGateB({
+        offlineFixtures: true,
+        evidenceRoot: root,
+        rpc,
+        ...FAST,
+        ...FROZEN_CLOCK,
+      });
       expect(result.pass).toBe(false);
       expect(result.resolution).toContain("FUNDED_TAKER_INSUFFICIENT");
-      expect(fetchFn).not.toHaveBeenCalled();
+      expect(anyJupiterCall(fetchFn)).toBe(false);
       const evidence = JSON.parse(await readFile(result.evidencePath as string, "utf8")) as Record<
         string,
         unknown
@@ -475,20 +782,24 @@ describe("runGateB (offline fixtures)", () => {
       const preflight = evidence.preflight as Record<string, unknown>;
       expect(preflight.sufficient).toBe(false);
       expect(preflight.actualSolLamports).toBe("100000");
-      expect(preflight.requiredSolLamports).toBe("155000");
+      expect(preflight.requiredSolLamports).toBe("2187800");
     } finally {
       await rm(root, { recursive: true, force: true });
     }
   });
 
-  it("folds ATA rent into the required SOL when the token account is missing", async () => {
+  it("aborts when the USDC token account is missing entirely", async () => {
     stubGateBFetch();
-    const root = await mkdtemp(join(tmpdir(), "gate-b-rent-"));
+    const root = await mkdtemp(join(tmpdir(), "gate-b-usdc-ata-"));
     try {
-      const rpc = offlineRpc({
-        getTokenAccountsByOwner: { context: { slot: 300123456 }, value: [] },
+      const rpc = offlineRpc({ usdcAccounts: [] });
+      const result = await runGateB({
+        offlineFixtures: true,
+        evidenceRoot: root,
+        rpc,
+        ...FAST,
+        ...FROZEN_CLOCK,
       });
-      const result = await runGateB({ offlineFixtures: true, evidenceRoot: root, rpc, ...FAST });
       expect(result.pass).toBe(false);
       const evidence = JSON.parse(await readFile(result.evidencePath as string, "utf8")) as Record<
         string,
@@ -496,10 +807,38 @@ describe("runGateB (offline fixtures)", () => {
       >;
       const preflight = evidence.preflight as Record<string, unknown>;
       expect(preflight.usdcAtaExists).toBe(false);
-      expect(preflight.ataRentLamports).toBe("2039280");
-      // 5000 signature + 100000 prioritization estimate + 2039280 rent + 50000 margin.
-      expect(preflight.requiredSolLamports).toBe("2194280");
+      expect(preflight.outputAtaExists).toBe(false);
+      expect(preflight.actualUsdcBase).toBe("0");
+      expect(preflight.ataRentLamports).toBe("2072800");
+      expect(preflight.requiredSolLamports).toBe("2187800");
       expect(result.resolution).toContain("FUNDED_TAKER_INSUFFICIENT");
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("fails the dflow-okx check when the raw response carries an override key", async () => {
+    stubGateBFetch("order-with-taker.json", (order) => {
+      order.payer = "FxturePayerFxturePayerFxturePayerFxture111";
+    });
+    const root = await mkdtemp(join(tmpdir(), "gate-b-dflow-"));
+    try {
+      const result = await runGateB({
+        offlineFixtures: true,
+        evidenceRoot: root,
+        rpc: offlineRpc(),
+        ...FAST,
+        ...FROZEN_CLOCK,
+      });
+      expect(result.pass).toBe(false);
+      expect(result.resolution).toContain("dflow/okx behavior check failed");
+      const evidence = JSON.parse(await readFile(result.evidencePath as string, "utf8")) as Record<
+        string,
+        unknown
+      >;
+      const dflowOkx = evidence.dflowOkx as Record<string, unknown>;
+      expect(dflowOkx.ok).toBe(false);
+      expect(dflowOkx.note).toContain("payer");
     } finally {
       await rm(root, { recursive: true, force: true });
     }
@@ -512,6 +851,7 @@ describe("runGateB (offline fixtures)", () => {
       const result = await runGateB({
         evidenceRoot: root,
         env: { rpcUrl: "https://rpc.invalid", cluster: "mainnet-beta" },
+        apiKey: undefined,
         ...FAST,
       });
       expect(result.pass).toBe(false);
@@ -533,10 +873,30 @@ describe("runGateB (offline fixtures)", () => {
           rpcUrl: "https://rpc.invalid",
           cluster: "devnet",
         },
+        apiKey: undefined,
         ...FAST,
       });
       expect(result.pass).toBe(false);
       expect(result.resolution).toContain("mainnet-beta");
+      expect(fetchFn).not.toHaveBeenCalled();
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("defaults an unset SOLANA_CLUSTER to mainnet-beta", async () => {
+    const fetchFn = stubGateBFetch();
+    const root = await mkdtemp(join(tmpdir(), "gate-b-cluster-default-"));
+    try {
+      const result = await runGateB({
+        evidenceRoot: root,
+        env: { taker: OFFLINE_TAKER_PUBLIC_ADDRESS, rpcUrl: "https://rpc.invalid" },
+        apiKey: undefined,
+        ...FAST,
+      });
+      // The unset cluster passed the gate; the run stops at the missing key.
+      expect(result.resolution).toContain("COINGECKO_API_KEY");
+      expect(result.resolution).not.toContain("SOLANA_CLUSTER");
       expect(fetchFn).not.toHaveBeenCalled();
     } finally {
       await rm(root, { recursive: true, force: true });
@@ -551,6 +911,7 @@ describe("runGateB (offline fixtures)", () => {
       const result = await runGateB({
         evidenceRoot: root,
         env: { taker: bad, rpcUrl: "https://rpc.invalid", cluster: "mainnet-beta" },
+        apiKey: "test-key",
         ...FAST,
       });
       expect(result.pass).toBe(false);
@@ -568,11 +929,105 @@ describe("runGateB (offline fixtures)", () => {
       const result = await runGateB({
         evidenceRoot: root,
         env: { taker: OFFLINE_TAKER_PUBLIC_ADDRESS, cluster: "mainnet-beta" },
+        apiKey: "test-key",
         ...FAST,
       });
       expect(result.pass).toBe(false);
       expect(result.resolution).toContain("SOLANA_RPC_URL");
       expect(fetchFn).not.toHaveBeenCalled();
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("requires COINGECKO_API_KEY on live runs before any network call", async () => {
+    const fetchFn = stubGateBFetch();
+    const root = await mkdtemp(join(tmpdir(), "gate-b-key-"));
+    try {
+      const result = await runGateB({
+        evidenceRoot: root,
+        env: {
+          taker: OFFLINE_TAKER_PUBLIC_ADDRESS,
+          rpcUrl: "https://rpc.invalid",
+          cluster: "mainnet-beta",
+        },
+        apiKey: undefined,
+        ...FAST,
+      });
+      expect(result.pass).toBe(false);
+      expect(result.resolution).toContain("COINGECKO_API_KEY");
+      expect(fetchFn).not.toHaveBeenCalled();
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("sends the Analyst key header on every CoinGecko request of a live run", async () => {
+    const fetchFn = stubGateBFetch();
+    const root = await mkdtemp(join(tmpdir(), "gate-b-live-key-"));
+    try {
+      const result = await runGateB({
+        evidenceRoot: root,
+        env: {
+          taker: OFFLINE_TAKER_PUBLIC_ADDRESS,
+          rpcUrl: "https://rpc.invalid",
+          cluster: "mainnet-beta",
+        },
+        apiKey: "test-key",
+        rpc: offlineRpc(),
+        ...FAST,
+        ...FROZEN_CLOCK,
+      });
+      expect(result.pass).toBe(true);
+      const evidence = JSON.parse(await readFile(result.evidencePath as string, "utf8")) as Record<
+        string,
+        unknown
+      >;
+      expect(evidence.mode).toBe("live");
+      const cgCalls = fetchFn.mock.calls.filter((call) =>
+        String(call[0]).includes("pro-api.coingecko.com"),
+      );
+      expect(cgCalls.length).toBeGreaterThan(0);
+      for (const call of cgCalls) {
+        const [, init] = call as unknown as [string, RequestInit];
+        expect(init.headers).toMatchObject({ "x-cg-pro-api-key": "test-key" });
+      }
+      const jupiterCalls = fetchFn.mock.calls.filter((call) => String(call[0]).includes("jup.ag"));
+      expect(jupiterCalls).toHaveLength(1);
+      const [, jupiterInit] = jupiterCalls[0] as unknown as [string, RequestInit];
+      expect(jupiterInit.headers).toEqual({ accept: "application/json" });
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("classifies CoinGecko 5xx transport failures as CG_PROVIDER_UNAVAILABLE", async () => {
+    const fn = stubGateBFetch();
+    fn.mockImplementation(async (input: string | URL | Request): Promise<Response> => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      if (new URL(url).pathname.endsWith("/rwas/list")) {
+        return httpReply({ status: 503, body: { error: "service unavailable" } });
+      }
+      return offlineCgFetch()(input);
+    });
+    const root = await mkdtemp(join(tmpdir(), "gate-b-cg-503-"));
+    try {
+      const result = await runGateB({
+        evidenceRoot: root,
+        env: {
+          taker: OFFLINE_TAKER_PUBLIC_ADDRESS,
+          rpcUrl: "https://rpc.invalid",
+          cluster: "mainnet-beta",
+        },
+        apiKey: "test-key",
+        rpc: offlineRpc(),
+        ...FAST,
+        ...FROZEN_CLOCK,
+      });
+      expect(result.pass).toBe(false);
+      expect(result.resolution).toContain("CG_PROVIDER_UNAVAILABLE");
+      expect(result.resolution).toContain("coingecko transport failure");
+      expect(result.resolution).toContain("503");
     } finally {
       await rm(root, { recursive: true, force: true });
     }

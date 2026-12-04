@@ -7,14 +7,16 @@
  * `SOLANA_CLUSTER=mainnet-beta` from the checkout's `.env` (a symlink into
  * secret storage whose values are never printed or logged).
  *
- * The run: funded-taker preflight (USDC ≥ input + $1 design buffer; SOL ≥
- * signature + prioritization estimate + ATA rent if missing + margin), one
- * Jupiter `/order` with `taker` under the ADR-007 router policy, a
- * `mode="manual"` assertion, the Task 4 route-coverage checks against the
- * taker route, an unsigned `simulateTransaction` proving the NVDAx transfer
- * hook executes, the Dflow/OKX behavior assertion, and the runtime-constructed
- * no-signing grep. No code path here signs, broadcasts, or touches the Jupiter
- * transaction-execution endpoint (no-signing invariant, SPEC-BE §2.2).
+ * The run: canonical identity resolution (also feeds the order and the
+ * output-ATA query), funded-taker preflight (USDC ≥ input + $1 design
+ * buffer; SOL ≥ signature + prioritization estimate + output-ATA rent if
+ * missing + margin), one Jupiter `/order` with `taker` under the ADR-007
+ * router policy, a `mode="manual"` assertion, the Task 4 route-coverage
+ * checks against the taker route, an unsigned `simulateTransaction` proving
+ * the NVDAx transfer hook executes, the Dflow/OKX behavior assertion, and
+ * the runtime-constructed no-signing grep. No code path here signs,
+ * broadcasts, or touches the Jupiter transaction-execution endpoint
+ * (no-signing invariant, SPEC-BE §2.2).
  */
 import { mkdtempSync, readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
@@ -60,12 +62,15 @@ const SLIPPAGE_BPS = "50";
 /** $1 design buffer in USDC base units (SPEC-BE §5.7, Task 24's formula). */
 const REQUIRED_USDC_BUFFER_BASE = "1000000";
 const REQUIRED_USDC_BASE = BigInt(QUOTE_INPUT_BASE_UNITS) + BigInt(REQUIRED_USDC_BUFFER_BASE);
-/** Classic SPL Token account size (USDC ATA) used for the rent query. */
-const USDC_TOKEN_ACCOUNT_SIZE = 165;
-/** Task 24's SOL formula: signature + prioritization estimate + rent + margin. */
+/**
+ * Task 24's SOL formula: signature + prioritization estimate + ATA rent if
+ * missing + margin. The rent constant is Task 24's plan value (the shared
+ * source for gate and runtime preflight, so the two agree by construction).
+ */
 const SIGNATURE_BASE_FEE_LAMPORTS = BigInt(5000);
 const PRIORITY_FEE_ESTIMATE_LAMPORTS = BigInt(100000);
-const SOL_HEADROOM_LAMPORTS = BigInt(50000);
+const ATA_RENT_LAMPORTS = BigInt(2072800);
+const SOL_HEADROOM_LAMPORTS = BigInt(10000);
 /** Task 24's 30s preflight freshness window. */
 const PREFLIGHT_FRESHNESS_MS = 30_000;
 const FIXTURE_DIR = join("fixtures", "providers", "jupiter");
@@ -351,8 +356,8 @@ export interface TokenAccountEntry {
 
 export interface GateSolanaRpc extends GateSolanaSimulateRpc {
   getBalance(owner: string): Promise<{ slot: number; lamports: number }>;
-  getUsdcTokenAccounts(owner: string): Promise<TokenAccountEntry[]>;
-  getMinimumBalanceForRentExemption(size: number): Promise<number>;
+  /** Parsed token accounts for `mint`; empty when the owner holds none. */
+  getTokenAccountsByOwner(owner: string, mint: string): Promise<TokenAccountEntry[]>;
 }
 
 export class GateSolanaRpcError extends Error {
@@ -378,15 +383,29 @@ export function createGateSolanaRpc(
   opts: GateSolanaRpcOptions = {},
 ): GateSolanaRpc {
   const post = async <T>(method: string, params: unknown[]): Promise<T> => {
-    const res = await boundedBackoffFetch(
-      rpcUrl,
-      {
-        method: "POST",
-        headers: { "content-type": "application/json", accept: "application/json" },
-        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
-      },
-      opts.backoff,
-    );
+    let res: Response;
+    try {
+      res = await boundedBackoffFetch(
+        rpcUrl,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json", accept: "application/json" },
+          body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+        },
+        opts.backoff,
+      );
+    } catch (err) {
+      // HTTP failures on the Solana path are labelled here so the runner can
+      // attribute them; CoinGecko labels its own (see runGateB's catch).
+      if (err instanceof GateHttpError) {
+        throw new GateSolanaRpcError(
+          method,
+          `HTTP ${err.status}${err.status === 429 || err.status >= 500 ? " after bounded backoff" : ""} — ${errorBodySummary(err.body)}`,
+          err.status,
+        );
+      }
+      throw err;
+    }
     const body = (await res.json()) as { result?: T; error?: { message?: string; code?: number } };
     if (body.error) {
       throw new GateSolanaRpcError(
@@ -402,16 +421,14 @@ export function createGateSolanaRpc(
       const reply = await post<{ context: { slot: number }; value: number }>("getBalance", [owner]);
       return { slot: reply.context.slot, lamports: reply.value };
     },
-    getUsdcTokenAccounts: async (owner) => {
+    getTokenAccountsByOwner: async (owner, mint) => {
       const reply = await post<{ value?: TokenAccountEntry[] }>("getTokenAccountsByOwner", [
         owner,
-        { mint: USDC_MINT },
+        { mint },
         { encoding: "jsonParsed" },
       ]);
       return reply.value ?? [];
     },
-    getMinimumBalanceForRentExemption: (size) =>
-      post<number>("getMinimumBalanceForRentExemption", [size]),
     simulateTransaction: async (base64Tx, simOpts) => {
       const reply = await post<{
         value: { err: unknown; logs?: string[]; unitsConsumed?: number };
@@ -427,8 +444,9 @@ export function createGateSolanaRpc(
 
 interface PreflightFixture {
   getBalance: { context: { slot: number }; value: number };
-  getTokenAccountsByOwner: { value: TokenAccountEntry[] };
-  minimumBalanceForRentExemption165: number;
+  usdcTokenAccounts: { value: TokenAccountEntry[] };
+  /** Output (variant-mint) token accounts; the offline fixture taker has none. */
+  outputTokenAccounts: { value: TokenAccountEntry[] };
 }
 
 interface SimulateFixture {
@@ -439,7 +457,12 @@ function loadFixture<T>(dir: string, name: string): T {
   return JSON.parse(readFileSync(join(dir, name), "utf8")) as T;
 }
 
-/** Offline RPC serving the committed sanitized Solana fixtures. */
+/**
+ * Offline RPC serving the committed sanitized Solana fixtures: balances for
+ * the fixture taker, USDC token accounts, and — by construction — no
+ * output-mint (NVDAx) token account, so the preflight's ATA-rent term is
+ * exercised on the passing run.
+ */
 export function offlineGateRpc(): GateSolanaRpc {
   const fixture = loadFixture<PreflightFixture>(SOLANA_FIXTURE_DIR, "preflight-balances.json");
   const simulate = loadFixture<SimulateFixture>(SOLANA_FIXTURE_DIR, "simulate-ok.json").result
@@ -448,16 +471,10 @@ export function offlineGateRpc(): GateSolanaRpc {
     async getBalance() {
       return { slot: fixture.getBalance.context.slot, lamports: fixture.getBalance.value };
     },
-    async getUsdcTokenAccounts() {
-      return fixture.getTokenAccountsByOwner.value;
-    },
-    async getMinimumBalanceForRentExemption(size) {
-      if (size !== USDC_TOKEN_ACCOUNT_SIZE) {
-        throw new Error(
-          `offline fixture only answers the rent query for ${USDC_TOKEN_ACCOUNT_SIZE} bytes`,
-        );
-      }
-      return fixture.minimumBalanceForRentExemption165;
+    async getTokenAccountsByOwner(_owner, mint) {
+      return mint === USDC_MINT
+        ? fixture.usdcTokenAccounts.value
+        : fixture.outputTokenAccounts.value;
     },
     async simulateTransaction() {
       return {
@@ -543,11 +560,15 @@ export async function runNoSigningGuard(
 export interface GateBPreflight {
   sufficient: boolean;
   takerPublicAddress: string;
+  /** The variant mint whose output ATA the transaction creates. */
+  outputMint: string;
   actualUsdcBase: string;
   requiredUsdcBase: string;
   actualSolLamports: string;
   requiredSolLamports: string;
   usdcAtaExists: boolean;
+  outputAtaExists: boolean;
+  /** Task 24's rent constant, folded in iff the output ATA is missing. */
   ataRentLamports: string;
   slot: number;
   checkedAtUtc: string;
@@ -566,29 +587,40 @@ function sumUsdcBase(accounts: TokenAccountEntry[]): bigint {
 
 /**
  * Task 24's formula: USDC ≥ inputUSDC + $1 design buffer; SOL ≥ signature
- * (5000 lamports) + prioritization estimate + ATA rent if missing + margin.
+ * (5000 lamports) + prioritization estimate + ATA rent if missing + margin
+ * (Task 24's plan constants, the shared source for gate and runtime). The
+ * account a funded taker can actually lack is the output NVDAx ATA the
+ * transaction creates — a ≥101-USDC taker necessarily holds the USDC ATA —
+ * so its absence folds the rent into the requirement.
  */
-async function runPreflightCheck(taker: string, rpc: GateSolanaRpc): Promise<GateBPreflight> {
-  const [{ slot, lamports }, accounts, rentLamports] = await Promise.all([
+async function runPreflightCheck(
+  taker: string,
+  outputMint: string,
+  rpc: GateSolanaRpc,
+): Promise<GateBPreflight> {
+  const [{ slot, lamports }, usdcAccounts, outputAccounts] = await Promise.all([
     rpc.getBalance(taker),
-    rpc.getUsdcTokenAccounts(taker),
-    rpc.getMinimumBalanceForRentExemption(USDC_TOKEN_ACCOUNT_SIZE),
+    rpc.getTokenAccountsByOwner(taker, USDC_MINT),
+    rpc.getTokenAccountsByOwner(taker, outputMint),
   ]);
-  const usdcAtaExists = accounts.length > 0;
-  const ataRent = usdcAtaExists ? BigInt(0) : BigInt(rentLamports);
+  const usdcAtaExists = usdcAccounts.length > 0;
+  const outputAtaExists = outputAccounts.length > 0;
+  const ataRent = outputAtaExists ? BigInt(0) : ATA_RENT_LAMPORTS;
   const requiredSol =
     SIGNATURE_BASE_FEE_LAMPORTS + PRIORITY_FEE_ESTIMATE_LAMPORTS + ataRent + SOL_HEADROOM_LAMPORTS;
-  const actualUsdc = sumUsdcBase(accounts);
+  const actualUsdc = sumUsdcBase(usdcAccounts);
   const actualSol = BigInt(lamports);
   const now = new Date();
   return {
     sufficient: actualUsdc >= REQUIRED_USDC_BASE && actualSol >= requiredSol,
     takerPublicAddress: taker,
+    outputMint,
     actualUsdcBase: actualUsdc.toString(),
     requiredUsdcBase: REQUIRED_USDC_BASE.toString(),
     actualSolLamports: actualSol.toString(),
     requiredSolLamports: requiredSol.toString(),
     usdcAtaExists,
+    outputAtaExists,
     ataRentLamports: ataRent.toString(),
     slot,
     checkedAtUtc: now.toISOString(),
@@ -644,7 +676,7 @@ export interface TakerOrderSummary {
   routePlan: RoutePlanStep[];
 }
 
-function jupiterErrorSummary(body: string): string {
+function errorBodySummary(body: string): string {
   try {
     const parsed = JSON.parse(body) as {
       error?: unknown;
@@ -673,11 +705,36 @@ function stubResponse(status: number, bodyText: string): Response {
   } as unknown as Response;
 }
 
+/**
+ * Parses a Jupiter error body into the structured failure shape (the numeric
+ * `errorCode` preserved verbatim per SPEC-BE §5.7).
+ */
+function parseJupiterErrorBody(body: string): OrderFailure {
+  try {
+    const parsed = JSON.parse(body) as {
+      error?: unknown;
+      errorCode?: unknown;
+      requestId?: unknown;
+    };
+    return {
+      error: typeof parsed.error === "string" ? parsed.error : undefined,
+      errorCode: typeof parsed.errorCode === "number" ? parsed.errorCode : undefined,
+      requestId: typeof parsed.requestId === "string" ? parsed.requestId : undefined,
+    };
+  } catch {
+    return { error: body.trim().slice(0, 200) || undefined };
+  }
+}
+
+const RESPONSE_OVERRIDE_KEYS = ["receiver", "payer"] as const;
+
 export interface TakerOrderOutcome {
   ok: boolean;
   summary?: TakerOrderSummary;
   failure?: OrderFailure;
   params: URLSearchParams;
+  /** Raw-response keys matching the Dflow/OKX override set, if any. */
+  responseCarries: string[];
 }
 
 export interface JupiterRequestOptions {
@@ -688,8 +745,13 @@ export interface JupiterRequestOptions {
  * Live Jupiter `/order` with the funded taker (ADR-007 policy, Task 4's
  * comparison request plus `taker`): USDC → variant mint, $100, slippageBps=50,
  * excludeRouters=jupiterz, keyless (B.4 ruling). `receiver`/`payer` are never
- * set. The route plan is re-validated against the §3.4 schema; the response's
- * `transaction` stays a base64 string that is only ever decoded and simulated.
+ * set, and the raw response is scanned for them (a provider-echoed override
+ * would change Dflow/OKX behavior). A non-retryable 4xx rejection is a
+ * structured failure carrying the body's `errorCode` (1|2 surface as taker
+ * insufficiency at the runner); 429/5xx after bounded backoff stays a
+ * transport abort. The route plan is re-validated against the §3.4 schema;
+ * the response's `transaction` stays a base64 string that is only ever
+ * decoded and simulated.
  */
 export async function fetchTakerOrder(
   taker: string,
@@ -714,14 +776,25 @@ export async function fetchTakerOrder(
     order = (await res.json()) as JupiterOrderResponse;
   } catch (err) {
     if (err instanceof GateHttpError) {
+      if (err.status >= 400 && err.status < 500) {
+        return {
+          ok: false,
+          failure: parseJupiterErrorBody(err.body),
+          params,
+          responseCarries: [],
+        };
+      }
       throw new GateRunAborted(
-        `jupiter /order transport failure: HTTP ${err.status}${err.status === 429 || err.status >= 500 ? " after bounded backoff" : ""} — ${jupiterErrorSummary(err.body)}`,
+        `jupiter /order transport failure: HTTP ${err.status}${err.status === 429 || err.status >= 500 ? " after bounded backoff" : ""} — ${errorBodySummary(err.body)}`,
       );
     }
     throw new GateRunAborted(
       `jupiter /order network failure: ${err instanceof Error ? err.message : String(err)}`,
     );
   }
+  const responseCarries = Object.keys(order).filter((key) =>
+    (RESPONSE_OVERRIDE_KEYS as readonly string[]).includes(key),
+  );
   const transaction = typeof order.transaction === "string" ? order.transaction : "";
   const failure = classifyOrderFailure(order);
   const str = (value: unknown): string | undefined =>
@@ -729,7 +802,7 @@ export async function fetchTakerOrder(
   if (failure !== null) {
     // classifyOrderFailure is non-null exactly when the transaction is empty
     // or absent, so the executable summary below always carries one.
-    return { ok: false, failure, params };
+    return { ok: false, failure, params, responseCarries };
   }
   const summary: TakerOrderSummary = {
     mode: str(order.mode),
@@ -748,6 +821,7 @@ export async function fetchTakerOrder(
     ok: true,
     summary,
     params,
+    responseCarries,
   };
 }
 
@@ -819,6 +893,12 @@ export interface RunGateBOptions {
   evidenceRoot?: string;
   /** Backoff tuning (test seam); defaults to the gate lib's bounded backoff. */
   backoff?: BackoffOptions;
+  /**
+   * Analyst key override. When the option is present it wins over the
+   * environment; live runs fail fast before any network call when absent
+   * (offline runs need no key, mirroring gate A).
+   */
+  apiKey?: string;
   /** Live env override; when present it wins even when values are undefined. */
   env?: { taker?: string; rpcUrl?: string; cluster?: string };
   /** RPC override (test seam); defaults to fixture stub offline, live JSON-RPC. */
@@ -849,33 +929,33 @@ function validateTakerAddress(value: string): string {
   }
 }
 
-function checkDflowOkx(params: URLSearchParams, order: JupiterOrderResponse): GateBDflowOkxCheck {
+function checkDflowOkx(params: URLSearchParams, responseCarries: string[]): GateBDflowOkxCheck {
   try {
     assertNoReceiverOrPayer(params);
   } catch (err) {
     return { ok: false, note: err instanceof Error ? err.message : String(err) };
   }
-  const responseKeys = Object.keys(order).filter((key) => key === "receiver" || key === "payer");
-  if (responseKeys.length > 0) {
+  if (responseCarries.length > 0) {
     return {
       ok: false,
-      note: `jupiter response carries ${responseKeys.join(", ")} on a funded-taker order`,
+      note: `jupiter response carries ${responseCarries.join(", ")} on a funded-taker order`,
     };
   }
   return {
     ok: true,
-    note: "receiver and payer are unset on the request and absent from the response; per provider documentation, setting either disables Dflow/OKX routing, which this flow leaves enabled",
+    note: "receiver and payer are unset on the request and absent from the raw response; per provider documentation, setting either disables Dflow/OKX routing, which this flow leaves enabled",
   };
 }
 
 /**
- * Runs Gate B per SPEC-BE §8: funded-taker preflight, one Jupiter `/order`
- * with the taker under the ADR-007 router policy, the mode="manual"
- * assertion, the Task 4 route-coverage checks against the taker route, the
- * unsigned transfer-hook simulation, the Dflow/OKX behavior assertion, and
- * the runtime-constructed no-signing grep. Stops at the first failed check
- * with a resolution note; writes the day-1 evidence file either way. Never
- * signs, broadcasts, or touches a transaction-send path.
+ * Runs Gate B per SPEC-BE §8: canonical identity resolution, the funded-taker
+ * preflight, one Jupiter `/order` with the taker under the ADR-007 router
+ * policy, the mode="manual" assertion, the Task 4 route-coverage checks
+ * against the taker route, the unsigned transfer-hook simulation, the
+ * Dflow/OKX behavior assertion, and the runtime-constructed no-signing grep.
+ * Stops at the first failed check with a resolution note; writes the day-1
+ * evidence file either way. Never signs, broadcasts, or touches a
+ * transaction-send path.
  */
 export async function runGateB(opts: RunGateBOptions = {}): Promise<GateBResult> {
   const offline = opts.offlineFixtures === true;
@@ -899,6 +979,10 @@ export async function runGateB(opts: RunGateBOptions = {}): Promise<GateBResult>
           rpcUrl: process.env.SOLANA_RPC_URL,
           cluster: process.env.SOLANA_CLUSTER,
         };
+  // `apiKey` present in the options wins even when undefined, so tests can
+  // force the missing-key path regardless of the ambient environment.
+  const apiKey = "apiKey" in opts ? opts.apiKey : process.env.COINGECKO_API_KEY;
+  const keyConfigured = apiKey !== undefined && apiKey.length > 0;
   const evidence: GateBEvidence = {
     gate: "B",
     description:
@@ -930,9 +1014,14 @@ export async function runGateB(opts: RunGateBOptions = {}): Promise<GateBResult>
           "live Gate B requires SOLANA_RPC_URL — set the read-only RPC endpoint in the secret env",
         );
       }
-      if (env.cluster !== "mainnet-beta") {
+      if ((env.cluster ?? "mainnet-beta") !== "mainnet-beta") {
         abort(
-          `live Gate B requires SOLANA_CLUSTER=mainnet-beta (${env.cluster === undefined ? "unset" : "a non-mainnet value"} was configured); devnet is out of scope entirely`,
+          `live Gate B requires SOLANA_CLUSTER=mainnet-beta (a non-mainnet value was configured); devnet is out of scope entirely`,
+        );
+      }
+      if (!keyConfigured) {
+        abort(
+          "live Gate B requires COINGECKO_API_KEY (loaded from the checkout's .env by the CLI entry) — the route-coverage re-check runs under the Analyst key like gate A",
         );
       }
       taker = validateTakerAddress(env.taker);
@@ -940,14 +1029,10 @@ export async function runGateB(opts: RunGateBOptions = {}): Promise<GateBResult>
     }
     evidence.takerPublicAddress = taker;
 
-    // Check 1 — preflight balances (Task 24's formula).
-    const preflight = await runPreflightCheck(taker, rpc);
-    evidence.preflight = preflight;
-    if (!preflight.sufficient) abort(preflightShortfallResolution(preflight));
-
-    // Route-coverage check (1) — canonical identity (also feeds the order's
-    // outputMint; the Task 4 checks (2)/(3) run against the taker route below).
-    const cg = createCgClient({ backoff: opts.backoff });
+    // Route-coverage check (1) — canonical identity. Runs before preflight
+    // because both the order request and the preflight's output-ATA query
+    // need the variant mint; checks (2)/(3) run against the taker route below.
+    const cg = createCgClient({ apiKey: offline ? undefined : apiKey, backoff: opts.backoff });
     const identity = await resolveIdentity([JUDGE_ASSET], cg);
     evidence.identity = identity;
     const asset = identity.assets.find((entry) => entry.symbol === JUDGE_ASSET);
@@ -958,13 +1043,26 @@ export async function runGateB(opts: RunGateBOptions = {}): Promise<GateBResult>
     }
     const variantMint = asset.mint;
 
+    // Check 1 — preflight balances (Task 24's formula, output-ATA aware).
+    const preflight = await runPreflightCheck(taker, variantMint, rpc);
+    evidence.preflight = preflight;
+    if (!preflight.sufficient) abort(preflightShortfallResolution(preflight));
+
     // Check 2 — Jupiter /order with the funded taker.
     const orderOutcome = await fetchTakerOrder(taker, variantMint, { backoff: opts.backoff });
     if (!orderOutcome.ok || orderOutcome.summary === undefined) {
       const failure = orderOutcome.failure ?? {};
       evidence.orderFailure = failure;
+      const code = failure.errorCode;
+      // SPEC-BE §9.1 ties Jupiter error codes 1|2 to taker insufficiency;
+      // any other rejection is its own failure, never a preview.
+      if (code === 1 || code === 2) {
+        abort(
+          `FUNDED_TAKER_INSUFFICIENT: jupiter rejected the funded order (errorCode=${code}${failure.error !== undefined ? `, ${failure.error}` : ""}) — an order without an executable transaction is a failure, never a preview`,
+        );
+      }
       abort(
-        `FUNDED_TAKER_INSUFFICIENT: jupiter rejected the funded order (errorCode=${failure.errorCode ?? "absent"}${failure.error !== undefined ? `, ${failure.error}` : ""}) — an empty transaction is a failure, never a preview`,
+        `jupiter rejected the funded order (errorCode=${code ?? "absent"}${failure.error !== undefined ? `, ${failure.error}` : ""}) — an order without an executable transaction is a failure, never a preview`,
       );
     }
     const order = orderOutcome.summary;
@@ -1010,7 +1108,7 @@ export async function runGateB(opts: RunGateBOptions = {}): Promise<GateBResult>
     }
 
     // Check 5 — Dflow/OKX behavior against the documented expectation.
-    const dflowOkx = checkDflowOkx(orderOutcome.params, order as JupiterOrderResponse);
+    const dflowOkx = checkDflowOkx(orderOutcome.params, orderOutcome.responseCarries);
     evidence.dflowOkx = dflowOkx;
     if (!dflowOkx.ok) {
       abort(`dflow/okx behavior check failed — ${dflowOkx.note}`);
@@ -1034,9 +1132,12 @@ export async function runGateB(opts: RunGateBOptions = {}): Promise<GateBResult>
     if (err instanceof GateRunAborted) resolution = err.resolution;
     else if (err instanceof GateCheckFailure) resolution = `${err.reason}: ${err.message}`;
     else if (err instanceof GateHttpError) {
-      resolution = `solana rpc transport failure: HTTP ${err.status}${
+      // GateHttpError surviving to here originates from the CoinGecko client
+      // (the Solana RPC path wraps its own into GateSolanaRpcError, and
+      // Jupiter labels its transport failures).
+      resolution = `CG_PROVIDER_UNAVAILABLE: coingecko transport failure: HTTP ${err.status}${
         err.status === 429 || err.status >= 500 ? " after bounded backoff" : ""
-      }`;
+      } — ${errorBodySummary(err.body)}`;
     } else if (err instanceof GateSolanaRpcError) {
       resolution = `solana rpc failure — ${err.message}`;
     } else {
