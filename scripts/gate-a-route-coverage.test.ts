@@ -568,7 +568,9 @@ describe("runGateA (live guard rails)", () => {
     await expect(
       runGateA({ offlineFixtures: true, evidenceRoot: join("evidence", "offline") }),
     ).rejects.toThrow(/must not write into the live evidence tree/);
-    expect(existsSync("evidence")).toBe(false);
+    // The refused target stays unwritten; the live evidence tree itself may
+    // legitimately exist once Task 7 commits real gate evidence.
+    expect(existsSync(join("evidence", "offline"))).toBe(false);
   });
 
   it("fails fast on a missing COINGECKO_API_KEY before any network call", async () => {
