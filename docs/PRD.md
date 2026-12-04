@@ -223,7 +223,7 @@ Also in Phase 1 (additive surface, judge path untouched): saved/shareable receip
 11. Reliability: ten consecutive live runs produce ≥9 valid receipts when providers are healthy; 100% correct failure behavior during injected outages.
 12. Novice usability thresholds met (§9.2).
 13. Attribution and privacy: attributions near their data; no secrets anywhere; no fabricated results.
-14. Submission readiness: live app, public repo, ≤3-minute public video, README with setup + `.env.example` + "How CoinGecko API is used" + "How Solana is used" + 2–4 screenshots/GIFs, source manifest, evidence links.
+14. Submission readiness: live app at the production URL **https://stocksense.rectorspace.com** (Vercel Pro custom domain on LABS-1), public repo, ≤3-minute public video, README with setup + `.env.example` + "How CoinGecko API is used" + "How Solana is used" + 2–4 screenshots/GIFs, source manifest, evidence links; brand assets (logo, favicon set, og-image) built before demo recording per SPEC-UIUX.
 15. Final safety review: every RECTOR-only decision (§12) recorded as approved or rejected; no unresolved decision, placeholder, stub, fabricated fallback, hidden post-MVP requirement, or silently narrowed requirement.
 
 ### 9.2 Novice usability acceptance (recorded five-person test)

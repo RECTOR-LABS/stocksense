@@ -303,3 +303,27 @@ The moment must survive interruption: any interaction during the choreography co
 - **dub (AGPL-3.0-or-later)** and **cal.com historical AGPL tree**: token *values*, naming schemes, component APIs, motion vocabulary, and UX patterns are adopted as facts and re-expressed in our own `@theme` block and our own components. **No source file is copied from either** — not a single TSX/TS/CSS file, not a line-for-line `themes.css` port.
 - No Cal Sans font, no dub/cal branding, logos, or product copy.
 
+
+## 17. Brand assets (normative)
+
+**Production domain:** `https://stocksense.rectorspace.com` (Vercel Pro custom domain on LABS-1; DNS via Cloudflare on rectorspace.com at deployment time). This URL is the canonical live-app link on the submission.
+
+**Direction.** Brand assets must match the consumer-finance register: a rounded, friendly **"StockSense" wordmark** plus a **decision-receipt mark** — a receipt stub bearing a check, or an upward exit-tick glyph. The mark encodes the product's promise (a decided, verified trade on a receipt), not generic finance iconography (no bull/bear, no candlesticks, no generic coin).
+
+**Deliverables (all built at implementation phase, before demo recording):**
+
+1. **Primary SVG logo** — three variants, one file each: mark alone, wordmark alone, and the combined lockup (mark + wordmark, horizontal). Vector source lives in the repo under `public/brand/`.
+2. **Monogram favicon** — an "S" (or the mark reduced to a 16px-legible glyph) as the base for the favicon set.
+3. **Favicon set** — `favicon.svg`, `favicon.ico` (16/32 px), `apple-touch-icon.png` (180 px), maskable PWA icons at 192 px and 512 px (`purpose: maskable`), wired via the standard link manifest.
+4. **OG image** — 1200×630 PNG carrying the decision-receipt motif: lockup plus a stylized receipt fragment (headline number, delta badge, "Nothing has been signed or sent." closing line) on the app's light background.
+5. **README badge variant** — a compact lockup suitable for the README header, legible at typical rendered badge size.
+
+**Usage rules:**
+
+- **Tokens only.** Every color in every asset resolves to a `@theme` token value; no ad-hoc hex outside the token system.
+- **Accent discipline.** The emerald/teal accent lives in the mark and small glyphs, never as large filled surfaces — accent hue in the mark, not in big blocks.
+- **Legibility floor.** The monogram/favicon must remain identifiable at 16 px; the lockup at 24 px height.
+- **Light and dark variants.** The wordmark and lockup ship in both light (dark-on-light) and dark (light-on-dark) treatments; the mark keeps the accent across both.
+- **No licensing risk.** No copied third-party logos, fonts, or branding (per §16); wordmark set in the project's own open type stack.
+
+The brand-asset set is a **demo-blocking deliverable**: demo video, OG image, and favicon/metadata must exist together before recording, since they appear on screen and in link unfurls.

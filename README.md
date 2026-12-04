@@ -68,7 +68,7 @@ Mapped to the track page's "What to submit" requirements, verbatim in intent. St
 
 | # | Requirement (from the track page) | Plan / status |
 |---|---|---|
-| 1 | A link to your live app or demo | To be produced during the build (deploy target: Vercel); linked here on submission |
+| 1 | A link to your live app or demo | **https://stocksense.rectorspace.com** — production deployment on Vercel Pro (custom domain on LABS-1; DNS via Cloudflare on rectorspace.com at deployment time); linked here on submission. **Brand assets** — logo (SVG wordmark + mark), favicon set, og-image — are demo-blocking deliverables produced before demo recording, per the [Brand assets section](docs/SPEC-UIUX.md) |
 | 2 | A public GitHub repo | This repository, made public at submission |
 | 3 | A demo video of up to 3 minutes (YouTube, Loom or X), viewable by anyone with the link | Recorded against the [storyboard](docs/SPEC-UIUX.md) (≤180s, voice/captions, explicit "no mainnet execution" statement); no splicing of failures into apparent successes |
 | 4 | README with setup steps | Added with the first runnable build; clean-checkout setup using only documented environment variables |
