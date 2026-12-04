@@ -33,7 +33,7 @@ One token file (`app/globals.css`) owns every color, radius, shadow, and animati
 | Structure | `--border`, `--input`, `--ring` |
 | Status | `--success`, `--warning`, `--attention`, `--destructive` (+ subtle/emphasis background pairs) |
 | Data series | `--chart-1` … `--chart-5` (shadcn defaults, re-picked for light/dark AA) |
-| Radii | `--radius` base 10px; buttons/inputs `rounded-[10px]`, cards `rounded-xl`/`rounded-2xl`, toasts forced to 10px |
+| Radii | `--radius` base 6px; buttons/inputs `rounded-[6px]`, cards `rounded-2xl` (16px), toasts forced to 6px, drawers 6px-top |
 | Motion | `--ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1)`; named keyframes `scale-in`, `fade-in`, `fade-in-blur`, `slide-*-fade` (2px offsets), `spinner`, `shimmer` |
 
 Values are re-expressed in our own `@theme` block (see [DESIGN-ADR](DESIGN-ADR.md) ADR-012 for provenance and license discipline).
