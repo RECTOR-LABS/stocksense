@@ -158,6 +158,9 @@ const PoolDocumentSchema = z.object({
       quote_token_balance: z.string().nullable(),
       base_token_liquidity_usd: z.string().nullable(),
       quote_token_liquidity_usd: z.string().nullable(),
+      // Ninth required route-gate field (SPEC-BE §4 step 4): the runtime gate
+      // rules on null itself (CG_POOL_FIELD_MISSING), never coerces it.
+      pool_created_at: z.string().nullable(),
     }),
     relationships: PoolRelationshipSchema,
   }),
