@@ -115,6 +115,13 @@ describe("evaluateOnchainGate", () => {
     expect(result.blocked?.reason).toBe("TRANSFER_HOOK_FAILED");
     expect(result.blocked?.explanation).toMatch(/transfer hook/i);
     expect(result.blocked?.detail).toMatchObject({ transferHookProgramId: HOOK_PROGRAM_ID });
+    // The headline carrier for the fix round: the attributed log evidence
+    // must survive into the block detail, not just the program id.
+    expect(result.blocked?.detail.simulationLogs).toEqual([
+      `Program ${HOOK_PROGRAM_ID} invoke [1]`,
+      "Program log: transfer rejected by hook",
+      `Program ${HOOK_PROGRAM_ID} failed: custom program error 0x1`,
+    ]);
     expect(result.warning).toBeNull();
     expect(result.evidence.transferHookState).toBe("enforced");
   });
@@ -174,6 +181,30 @@ describe("evaluateOnchainGate", () => {
       }),
     );
     expect(result.blocked).toBeNull();
+  });
+
+  it("a chatty program log merely mentioning the hook failure does not block", () => {
+    // Program-emitted `Program log:` text can carry any string — including
+    // other program ids and the word "failed". Only the validator's own
+    // `Program <id> failed` line is authoritative hook evidence.
+    const result = evaluateOnchainGate(
+      input({
+        extensions: extensions({ transferHookProgramId: HOOK_PROGRAM_ID }),
+        simulation: {
+          ok: false,
+          logs: [
+            `Program ${HOOK_PROGRAM_ID} invoke [1]`,
+            `Program ${HOOK_PROGRAM_ID} success`,
+            `Program log: relay observed ${HOOK_PROGRAM_ID} failed status=0; retrying`,
+            "Program 11111111111111111111111111111111 invoke [2]",
+            "Program 11111111111111111111111111111111 failed: account closed",
+          ],
+          err: { InstructionError: [2, { Custom: 1 }] },
+        },
+      }),
+    );
+    expect(result.blocked).toBeNull();
+    expect(result.warning).toBeNull();
   });
 
   it("pause authority outranks a hook rejection", () => {

@@ -109,15 +109,17 @@ export function evaluateOnchainGate(input: OnchainGateInput): OnchainGateResult 
   // Hook attribution: the raw `err` is a web3.js TransactionError
   // (`{ InstructionError: [i, { Custom: n }] }`) and never carries program
   // ids — the hook program appears only in `logs`. A failed simulation is
-  // attributable to the enforced hook only when a log line both names the
-  // hook program and reports its failure (Solana's `Program <id> failed: …`
-  // shape); a failed run with the hook absent or merely succeeded is not a
-  // hook rejection.
+  // attributable to the enforced hook only via the validator's own failure
+  // line, which always starts with `Program <id> failed`. Program-emitted
+  // `Program log:` text can carry any string — other program ids, "failed"
+  // — so a line that merely mentions the hook id mid-text is not evidence,
+  // and a failed run with the hook absent or merely succeeded is not a hook
+  // rejection.
   if (
     input.simulation &&
     !input.simulation.ok &&
     hookProgramId !== null &&
-    input.simulation.logs.some((line) => line.includes(hookProgramId) && line.includes("failed"))
+    input.simulation.logs.some((line) => line.startsWith(`Program ${hookProgramId} failed`))
   ) {
     return {
       blocked: {
