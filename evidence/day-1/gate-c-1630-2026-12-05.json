@@ -1,0 +1,60 @@
+{
+  "gate": "C",
+  "description": "Alpaca snapshot semantics — SPEC-BE §8 Gate C (snapshot availability on Basic/IEX, latestQuote bid/ask zero-ness, IEX quote hours, dailyBar.c last-close classification)",
+  "mode": "live",
+  "ranAt": {
+    "nowUtc": "2026-12-05T11:23:03.509Z",
+    "nowEt": "2026-12-05T06:23:03-05:00"
+  },
+  "evaluationClock": "wall clock",
+  "checkpoint": "1630",
+  "judgeSymbol": "NVDA",
+  "feed": "feed=iex (Alpaca Basic plan serves IEX data)",
+  "pass": false,
+  "calendarRange": {
+    "start": "2026-11-14",
+    "end": "2026-12-19",
+    "rows": 24,
+    "earlyCloses": [
+      "2026-11-16 close 16:00 ET",
+      "2026-11-17 close 16:00 ET",
+      "2026-11-18 close 16:00 ET",
+      "2026-11-19 close 16:00 ET",
+      "2026-11-20 close 16:00 ET",
+      "2026-11-23 close 16:00 ET",
+      "2026-11-24 close 16:00 ET",
+      "2026-11-25 close 16:00 ET",
+      "2026-11-27 close 13:00 ET",
+      "2026-11-30 close 16:00 ET",
+      "2026-12-01 close 16:00 ET",
+      "2026-12-02 close 16:00 ET",
+      "2026-12-03 close 16:00 ET",
+      "2026-12-04 close 16:00 ET",
+      "2026-12-07 close 16:00 ET",
+      "2026-12-08 close 16:00 ET",
+      "2026-12-09 close 16:00 ET",
+      "2026-12-10 close 16:00 ET",
+      "2026-12-11 close 16:00 ET",
+      "2026-12-14 close 16:00 ET",
+      "2026-12-15 close 16:00 ET",
+      "2026-12-16 close 16:00 ET",
+      "2026-12-17 close 16:00 ET",
+      "2026-12-18 close 16:00 ET"
+    ]
+  },
+  "clock": {
+    "timestamp": "2026-12-05T06:23:04.410493546-05:00",
+    "isOpen": false,
+    "nextOpen": "2026-12-07T09:30:00-05:00",
+    "nextClose": "2026-12-07T16:00:00-05:00"
+  },
+  "checkpointWindow": {
+    "startEt": "16:25:00",
+    "endEt": "16:45:00"
+  },
+  "wallClockEt": {
+    "date": "2026-12-05",
+    "time": "06:23:03"
+  },
+  "resolution": "outside checkpoint window — 2026-12-05 is not a trading day (wall clock 2026-12-05T06:23:03 ET); gate C 1630 runs 16:25:00-16:45:00 ET on a trading day"
+}
