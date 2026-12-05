@@ -60,6 +60,8 @@ const CLOCK_SKEW_NOTE_MS = 5 * 60 * 1000;
 const CHECKPOINT_1630_WINDOW = { startEt: "16:25:00", endEt: "16:45:00" };
 const PRE_MARKET_WINDOW = { startEt: "04:00:00", endEt: "09:30:00" };
 const DEFAULT_CLOSE_ET = "16:00";
+/** Alpaca extended-hours end (docs.alpaca.markets); bounds the extended trade window. */
+const EXTENDED_CLOSE_ET = "20:00";
 /** Normalized default session open for quote-coverage classes. */
 const DEFAULT_OPEN_ET = "09:30";
 
@@ -131,6 +133,11 @@ const SnapshotSchema = z.object({
 
 const QuotesResponseSchema = z.object({
   quotes: z.array(QuoteSchema),
+  next_page_token: z.string().nullish(),
+});
+
+const TradesResponseSchema = z.object({
+  trades: z.array(TradeSchema),
   next_page_token: z.string().nullish(),
 });
 
@@ -330,6 +337,23 @@ function normalizeHm(timeEt: string): string {
   return /^\d{2}:\d{2}$/.test(timeEt) ? `${timeEt}:00` : timeEt;
 }
 
+/**
+ * UTC instant for an ET wall time on an ET date — the inverse of `etWall`
+ * (two correction steps absorb a DST boundary inside the window).
+ */
+export function etWallToUtcMs(dateEt: string, timeEt: string): number {
+  const time = normalizeHm(timeEt);
+  const target = Date.parse(`${dateEt}T${time}Z`);
+  let utc = target;
+  for (let step = 0; step < 2; step += 1) {
+    const wall = etWall(utc);
+    const guess = Date.parse(`${wall.date}T${wall.time}Z`);
+    if (guess === utc) break;
+    utc += target - guess;
+  }
+  return utc;
+}
+
 // ---------------------------------------------------------------------------
 // Session boundary and classification
 // ---------------------------------------------------------------------------
@@ -344,26 +368,41 @@ export interface LastCloseSelection {
   lastCloseSemantics: LastCloseSemantics;
 }
 
+export interface PrevSessionTrades {
+  /** The previous session's last regular-hours trade (09:30-close ET window), null when the window was empty. */
+  regular: AlpacaTrade | null;
+  /** The previous session's last extended-hours trade (close-20:00 ET window), null when the window was empty. */
+  extended: AlpacaTrade | null;
+}
+
 /**
  * Classifies what `dailyBar.c` means at a checkpoint — the gate's own frozen
  * copy of the SPEC-BE §8 reference-semantics rule.
  *
  * - `pre_market`: the daily bar is not yet the session's bar (null pre-open on
- *   the IEX/Basic feed), so the reference is `prevDailyBar.c`, the previous
- *   session's finalized regular close.
- * - `1630`: a trade strictly after the session close boundary means the daily
- *   bar was extended with after-hours trades (`extended_hours_inclusive`) —
- *   never labeled a regular close. A trade at or before the boundary keeps
- *   `regular_session_close`. Any regular close is 16:00 ET or earlier (early
- *   closes come in earlier via the calendar), so the 2-argument form defaults
- *   to 16:00; the runner passes the calendar's close for the session date.
- * - A missing or non-positive daily bar falls back to `prevDailyBar.c` with
- *   `previous_regular_close` at either checkpoint.
+ *   the IEX/Basic feed), so the reference is `prevDailyBar.c` — but the
+ *   semantics are DETERMINED, not assigned: the previous session's last
+ *   regular-hours trade must equal `prevDailyBar.c` for
+ *   `previous_regular_close`; when it does not (e.g. the close matches that
+ *   session's last extended-hours trade, making the bar
+ *   extended-inclusive), the gate aborts with an "ambiguous semantics"
+ *   resolution — SPEC-BE §8's stop condition. Pass `prevSessionTrades`
+ *   (fetched by the runner from the trades endpoint, windows bounded by the
+ *   calendar row already in hand).
+ * - `1630`: requires the calendar `closeBoundaryEt` for the session date
+ *   (no 16:00 default — an early close would mislabel), and a trade
+ *   strictly after that boundary means the daily bar was extended with
+ *   after-hours trades (`extended_hours_inclusive`) — never labeled a
+ *   regular close. A trade at or before the boundary keeps
+ *   `regular_session_close`; an absent `latestTrade` throws (the runner
+ *   pre-guards this in snapshot availability).
+ * - A missing or non-positive daily bar at 16:30 falls back to
+ *   `prevDailyBar.c` with `previous_regular_close`.
  */
 export function selectLastClose(
   snapshot: Pick<AlpacaSnapshot, "dailyBar" | "prevDailyBar" | "latestTrade">,
   checkpoint: CheckpointName,
-  opts: { closeBoundaryEt?: string } = {},
+  opts: { closeBoundaryEt?: string; prevSessionTrades?: PrevSessionTrades } = {},
 ): LastCloseSelection {
   if (checkpoint === "pre_market") {
     if (!snapshot.prevDailyBar || !(snapshot.prevDailyBar.c > 0)) {
@@ -371,7 +410,28 @@ export function selectLastClose(
         "pre-market classification needs prevDailyBar.c (the previous regular close) — snapshot lacks it",
       );
     }
-    return { lastCloseSource: "prevDailyBar.c", lastCloseSemantics: "previous_regular_close" };
+    const trades = opts.prevSessionTrades;
+    if (!trades) {
+      throw new Error(
+        "pre-market semantics must be determined, not assigned — fetch the previous session's last regular-hours and extended-hours trades and pass prevSessionTrades",
+      );
+    }
+    const prevClose = snapshot.prevDailyBar.c;
+    if (trades.regular && trades.regular.p === prevClose) {
+      return { lastCloseSource: "prevDailyBar.c", lastCloseSemantics: "previous_regular_close" };
+    }
+    abort(
+      `ambiguous semantics — prevDailyBar.c (${prevClose}) does not equal the previous session's last regular-hours trade (${trades.regular?.p ?? "none"})` +
+        (trades.extended && trades.extended.p === prevClose
+          ? ` but equals that session's last extended-hours trade (${trades.extended.p}); the carried close is extended-inclusive, not a regular close`
+          : "") +
+        " — SPEC-BE §8 stops on ambiguous semantics instead of labeling a false regular close",
+    );
+  }
+  if (opts.closeBoundaryEt === undefined) {
+    throw new Error(
+      "1630 classification needs closeBoundaryEt (the calendar close for the session date) — the boundary-free form would mislabel an early close against the 16:00 default",
+    );
   }
   if (!snapshot.dailyBar || !(snapshot.dailyBar.c > 0)) {
     if (!snapshot.prevDailyBar || !(snapshot.prevDailyBar.c > 0)) {
@@ -381,12 +441,15 @@ export function selectLastClose(
     }
     return { lastCloseSource: "prevDailyBar.c", lastCloseSemantics: "previous_regular_close" };
   }
-  const boundary = normalizeHm(opts.closeBoundaryEt ?? DEFAULT_CLOSE_ET);
-  if (snapshot.latestTrade) {
-    const trade = etWall(Date.parse(snapshot.latestTrade.t));
-    if (trade.time > boundary) {
-      return { lastCloseSource: "dailyBar.c", lastCloseSemantics: "extended_hours_inclusive" };
-    }
+  if (!snapshot.latestTrade) {
+    throw new Error(
+      "1630 classification needs latestTrade — absent it, the daily bar's semantics cannot be determined (the runner's availability check aborts first)",
+    );
+  }
+  const boundary = normalizeHm(opts.closeBoundaryEt);
+  const trade = etWall(Date.parse(snapshot.latestTrade.t));
+  if (trade.time > boundary) {
+    return { lastCloseSource: "dailyBar.c", lastCloseSemantics: "extended_hours_inclusive" };
   }
   return { lastCloseSource: "dailyBar.c", lastCloseSemantics: "regular_session_close" };
 }
@@ -529,6 +592,24 @@ export function offlineGateCFetch(checkpoint: CheckpointName): typeof fetch {
       });
       return stubResponse(200, JSON.stringify({ quotes, next_page_token: null }));
     }
+    if (parsed.pathname.endsWith(`/stocks/${JUDGE_SYMBOL}/trades`)) {
+      if (checkpoint !== "pre_market") {
+        return stubResponse(
+          404,
+          JSON.stringify({ message: `no trades capture for ${checkpoint}` }),
+        );
+      }
+      const fixture = readFixtureJson("trades-premarket.json") as { trades?: AlpacaTrade[] };
+      const start = Date.parse(parsed.searchParams.get("start") ?? "");
+      const end = Date.parse(parsed.searchParams.get("end") ?? "");
+      const trades = (fixture.trades ?? []).filter((trade) => {
+        const t = Date.parse(trade.t);
+        if (!Number.isNaN(start) && t < start) return false;
+        if (!Number.isNaN(end) && t > end) return false;
+        return true;
+      });
+      return stubResponse(200, JSON.stringify({ trades, next_page_token: null }));
+    }
     if (parsed.pathname === "/v2/calendar") {
       return serveFixtureFile("calendar.json");
     }
@@ -643,6 +724,28 @@ async function fetchQuotePages(
     }
   }
   return { quotes, truncated, pages };
+}
+
+/**
+ * The last IEX trade in a UTC window (`GET /v2/stocks/{symbol}/trades`,
+ * feed=iex), or null when the window carried no trades. The PRE_MARKET
+ * semantics determination reads exactly one trade per window, so a single
+ * page at the cap suffices.
+ */
+async function fetchLastTradeInWindow(
+  creds: AlpacaCredentials,
+  windowStartMs: number,
+  windowEndMs: number,
+  backoff?: BackoffOptions,
+): Promise<AlpacaTrade | null> {
+  const url = new URL(`${DATA_HOST}/v2/stocks/${JUDGE_SYMBOL}/trades`);
+  url.searchParams.set("start", isoFloorSecond(windowStartMs));
+  url.searchParams.set("end", isoFloorSecond(windowEndMs));
+  url.searchParams.set("feed", DATA_FEED);
+  url.searchParams.set("limit", String(QUOTE_PAGE_LIMIT));
+  const reply = TradesResponseSchema.parse(await fetchAlpacaJson(url, creds, "trades", backoff));
+  const sorted = [...reply.trades].sort((a, b) => Date.parse(a.t) - Date.parse(b.t));
+  return sorted.at(-1) ?? null;
 }
 
 // ---------------------------------------------------------------------------
@@ -903,6 +1006,14 @@ export async function runGateC(opts: RunGateCOptions): Promise<GateCResult> {
       await fetchAlpacaJson(snapshotUrl, creds, "snapshot", opts.backoff),
     );
     const availability = checkSnapshotAvailability(snapshot, checkpoint);
+    // Folded review note: at 16:30 the classification rests on latestTrade
+    // being the bar's close print; record the agreement as the Task 9
+    // ruling's evidence (a strict abort would waste the window on feed lag).
+    if (checkpoint === "1630" && snapshot.dailyBar && snapshot.latestTrade) {
+      availability.notes.push(
+        `dailyBar.c ${snapshot.dailyBar.c === snapshot.latestTrade.p ? "equals" : "differs from"} latestTrade.p at capture (${snapshot.dailyBar.c} vs ${snapshot.latestTrade.p}) — the semantics ruling's agreement evidence`,
+      );
+    }
     if (!availability.ok) {
       abort(`snapshot not usable on Basic — ${availability.notes.join("; ")}`);
     }
@@ -940,9 +1051,9 @@ export async function runGateC(opts: RunGateCOptions): Promise<GateCResult> {
         `calendar has no row for ${sessionDateEt} — assumed the ${DEFAULT_CLOSE_ET} ET default close`,
       );
     }
-    evidence.snapshot = {
-      snapshotAvailable: true,
-      notes: availability.notes,
+    // The snapshot observation, built ONCE and spread into both the evidence
+    // file and the checkpoint result (never two hand-kept copies).
+    const snapshotObservation = {
       sessionDateEt,
       sessionCloseEt: closeBoundaryEt,
       dailyBarClose: snapshot.dailyBar?.c ?? null,
@@ -960,11 +1071,26 @@ export async function runGateC(opts: RunGateCOptions): Promise<GateCResult> {
           }
         : null,
     };
+    evidence.snapshot = {
+      snapshotAvailable: true,
+      notes: availability.notes,
+      ...snapshotObservation,
+    };
 
     // IEX quote hours: quote timestamps observed in a 60-minute window ending
     // at the checkpoint, paginated up to the cap.
     const windowStartMs = nowMs - QUOTE_WINDOW_MS;
     const observed = await fetchQuotePages(creds, windowStartMs, nowMs, opts.backoff);
+    if (observed.truncated) {
+      // Forward pagination from `start` keeps the earliest pages; the quotes
+      // nearest the checkpoint — and with them the actual IEX quote hours —
+      // are exactly what the cap dropped, so the observation cannot be
+      // established and SPEC-BE §8 stops (Task 9 may re-observe in a
+      // narrower window).
+      abort(
+        `ambiguous quote window — the 60-minute IEX quote window ending at this checkpoint truncated at the ${MAX_QUOTE_PAGES}-page (${MAX_QUOTE_PAGES * QUOTE_PAGE_LIMIT}-quote) cap; pagination keeps the earliest pages only, so the minutes nearest the checkpoint are unobserved and the actual IEX quote hours cannot be established — stop instead of understating the observation`,
+      );
+    }
     if (observed.quotes.length === 0) {
       availability.notes.push(
         "no IEX quotes observed in the 60-minute window ending at this checkpoint — the Basic feed carried no quote tape here",
@@ -993,8 +1119,32 @@ export async function runGateC(opts: RunGateCOptions): Promise<GateCResult> {
       coverageEt: windowRecord.coverageEt,
     };
 
-    // The classification and the reference value it selects.
-    const selection = selectLastClose(snapshot, checkpoint, { closeBoundaryEt });
+    // The classification and the reference value it selects. Pre-market
+    // semantics are DETERMINED from the previous session's tape: the last
+    // regular-hours trade must equal prevDailyBar.c; anything else (e.g. a
+    // close matching the last extended-hours trade) is SPEC-BE §8's
+    // ambiguous-semantics stop.
+    let prevSessionTrades: PrevSessionTrades | undefined;
+    if (checkpoint === "pre_market") {
+      if (!sessionRow) {
+        abort(
+          `ambiguous semantics — the calendar has no row for the previous session ${sessionDateEt}, so the regular/extended trade windows that determine the reference cannot be bounded; stop instead of assuming the previous regular close`,
+        );
+      }
+      const regularStartMs = etWallToUtcMs(sessionDateEt, normalizeHm(sessionRow.open));
+      const regularEndMs = etWallToUtcMs(sessionDateEt, closeBoundaryEt);
+      const extendedEndMs = etWallToUtcMs(sessionDateEt, EXTENDED_CLOSE_ET);
+      prevSessionTrades = {
+        regular: await fetchLastTradeInWindow(creds, regularStartMs, regularEndMs, opts.backoff),
+        extended: await fetchLastTradeInWindow(creds, regularEndMs, extendedEndMs, opts.backoff),
+      };
+      if (prevSessionTrades.regular) {
+        availability.notes.push(
+          `pre-market determination: prevDailyBar.c (${snapshot.prevDailyBar?.c}) vs previous session's last regular-hours trade (${prevSessionTrades.regular.p} at ${prevSessionTrades.regular.t}, window ${normalizeHm(sessionRow.open)}-${closeBoundaryEt} ET) and last extended-hours trade (${prevSessionTrades.extended?.p ?? "none"}); determined below`,
+        );
+      }
+    }
+    const selection = selectLastClose(snapshot, checkpoint, { closeBoundaryEt, prevSessionTrades });
     const selectedBar =
       selection.lastCloseSource === "dailyBar.c" ? snapshot.dailyBar : snapshot.prevDailyBar;
     const lastCloseValue = selectedBar?.c ?? Number.NaN;
@@ -1004,27 +1154,12 @@ export async function runGateC(opts: RunGateCOptions): Promise<GateCResult> {
     checkpointResult = {
       checkpoint,
       capturedAtUtc: new Date(nowMs).toISOString(),
-      sessionDateEt,
-      sessionCloseEt: closeBoundaryEt,
       snapshotAvailable: true,
       snapshotNotes: availability.notes,
+      ...snapshotObservation,
       lastCloseSource: selection.lastCloseSource,
       lastCloseSemantics: selection.lastCloseSemantics,
       lastCloseValue,
-      dailyBarClose: snapshot.dailyBar?.c ?? null,
-      prevDailyBarClose: snapshot.prevDailyBar?.c ?? null,
-      latestTrade: snapshot.latestTrade
-        ? { timestampUtc: snapshot.latestTrade.t, price: snapshot.latestTrade.p }
-        : null,
-      latestQuote: snapshot.latestQuote
-        ? {
-            bid: snapshot.latestQuote.bp,
-            ask: snapshot.latestQuote.ap,
-            bidNonZero: snapshot.latestQuote.bp > 0,
-            askNonZero: snapshot.latestQuote.ap > 0,
-            timestampUtc: snapshot.latestQuote.t,
-          }
-        : null,
       iexQuoteObservation: {
         windowStartUtc: new Date(windowStartMs).toISOString(),
         windowEndUtc: new Date(nowMs).toISOString(),

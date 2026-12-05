@@ -100,7 +100,7 @@ describe("committed fixtures — latest snapshot availability on Basic (feed=iex
 describe("selectLastClose", () => {
   it("classifies the 16:30 ET fixture per its embedded expected semantics and never as a regular close", () => {
     const snapshot = readFixture<SnapshotFixture>("snapshot-1630.json");
-    const selection = selectLastClose(snapshot, "1630");
+    const selection = selectLastClose(snapshot, "1630", { closeBoundaryEt: "16:00" });
     expect(selection.lastCloseSource).toBe(snapshot.expectedSemantics.lastCloseSource);
     expect(selection.lastCloseSemantics).toBe(snapshot.expectedSemantics.lastCloseSemantics);
     expect(selection.lastCloseSemantics).not.toBe("regular_session_close");
@@ -112,7 +112,7 @@ describe("selectLastClose", () => {
       ...snapshot,
       latestTrade: { ...snapshot.latestTrade!, t: "2026-12-04T21:00:00.000Z" },
     };
-    expect(selectLastClose(atBoundary, "1630")).toEqual({
+    expect(selectLastClose(atBoundary, "1630", { closeBoundaryEt: "16:00" })).toEqual({
       lastCloseSource: "dailyBar.c",
       lastCloseSemantics: "regular_session_close",
     });
@@ -124,7 +124,7 @@ describe("selectLastClose", () => {
       ...snapshot,
       latestTrade: { ...snapshot.latestTrade!, t: "2026-12-04T21:00:01.000Z" },
     };
-    expect(selectLastClose(justAfter, "1630")).toEqual({
+    expect(selectLastClose(justAfter, "1630", { closeBoundaryEt: "16:00" })).toEqual({
       lastCloseSource: "dailyBar.c",
       lastCloseSemantics: "extended_hours_inclusive",
     });
@@ -133,20 +133,63 @@ describe("selectLastClose", () => {
   it("falls back to the previous regular close when the daily bar is absent at 16:30", () => {
     const snapshot = readFixture<SnapshotFixture>("snapshot-1630.json");
     const noDailyBar = { ...snapshot, dailyBar: null };
-    expect(selectLastClose(noDailyBar, "1630")).toEqual({
+    expect(selectLastClose(noDailyBar, "1630", { closeBoundaryEt: "16:00" })).toEqual({
       lastCloseSource: "prevDailyBar.c",
       lastCloseSemantics: "previous_regular_close",
     });
   });
 
-  it("pre-market falls back to prevDailyBar.c with previous_regular_close", () => {
+  it("throws without closeBoundaryEt and on an absent latestTrade (fail-closed 1630 form)", () => {
+    const snapshot = readFixture<SnapshotFixture>("snapshot-1630.json");
+    expect(() => selectLastClose(snapshot, "1630")).toThrow(/needs closeBoundaryEt/);
+    const noTrade = { ...snapshot, latestTrade: null };
+    expect(() => selectLastClose(noTrade, "1630", { closeBoundaryEt: "16:00" })).toThrow(
+      /needs latestTrade/,
+    );
+  });
+
+  it("determines previous_regular_close when the last regular-hours trade equals prevDailyBar.c", () => {
     const snapshot = readFixture<SnapshotFixture>("snapshot-premarket.json");
-    const selection = selectLastClose(snapshot, "pre_market");
-    expect(selection).toEqual(snapshot.expectedSemantics);
-    expect(selection).toEqual({
+    const trades = {
+      regular: { t: "2026-12-04T20:59:59Z", x: "V", p: 186.2, s: 180, z: "C" },
+      extended: { t: "2026-12-05T00:45:12Z", x: "V", p: 186.33, s: 40, z: "C" },
+    };
+    expect(selectLastClose(snapshot, "pre_market", { prevSessionTrades: trades })).toEqual({
       lastCloseSource: "prevDailyBar.c",
       lastCloseSemantics: "previous_regular_close",
     });
+  });
+
+  it("aborts ambiguous when prevDailyBar.c equals the last extended-hours trade instead", () => {
+    const snapshot = readFixture<SnapshotFixture>("snapshot-premarket.json");
+    const trades = {
+      regular: { t: "2026-12-04T20:59:59Z", x: "V", p: 186.4, s: 180, z: "C" },
+      extended: { t: "2026-12-05T00:45:12Z", x: "V", p: 186.2, s: 40, z: "C" },
+    };
+    expect(() => selectLastClose(snapshot, "pre_market", { prevSessionTrades: trades })).toThrow(
+      /ambiguous semantics/,
+    );
+    expect(() => selectLastClose(snapshot, "pre_market", { prevSessionTrades: trades })).toThrow(
+      /extended-hours trade \(186\.2\)/,
+    );
+  });
+
+  it("aborts ambiguous when neither previous-session trade equals prevDailyBar.c", () => {
+    const snapshot = readFixture<SnapshotFixture>("snapshot-premarket.json");
+    const trades = {
+      regular: { t: "2026-12-04T20:59:59Z", x: "V", p: 186.4, s: 180, z: "C" },
+      extended: { t: "2026-12-05T00:45:12Z", x: "V", p: 186.33, s: 40, z: "C" },
+    };
+    expect(() => selectLastClose(snapshot, "pre_market", { prevSessionTrades: trades })).toThrow(
+      /ambiguous semantics/,
+    );
+  });
+
+  it("refuses to assign pre-market semantics without the previous session's trades", () => {
+    const snapshot = readFixture<SnapshotFixture>("snapshot-premarket.json");
+    expect(() => selectLastClose(snapshot, "pre_market")).toThrow(
+      /determined, not assigned/,
+    );
   });
 });
 
@@ -173,10 +216,9 @@ describe("calendar session boundaries", () => {
       lastCloseSource: "dailyBar.c",
       lastCloseSemantics: "extended_hours_inclusive",
     });
-    expect(selectLastClose(earlyCloseDay, "1630")).toEqual({
-      lastCloseSource: "dailyBar.c",
-      lastCloseSemantics: "regular_session_close",
-    });
+    // The boundary-free form is fail-closed now: defaulting to 16:00 would
+    // label a 13:29 trade on a 13:00 early-close day a regular close.
+    expect(() => selectLastClose(earlyCloseDay, "1630")).toThrow(/needs closeBoundaryEt/);
   });
 });
 
@@ -501,7 +543,7 @@ describe("offline fetch and quote-window behavior", () => {
     expect(clock.is_open).toBe(false);
   });
 
-  it("caps quote pagination and records the truncation", async () => {
+  it("aborts when quote pagination truncates instead of passing on the earliest pages", async () => {
     const root = await tempRoot("gate-c-pages-");
     const pagePayload = JSON.stringify({
       quotes: [
@@ -537,13 +579,59 @@ describe("offline fetch and quote-window behavior", () => {
         fetchImpl,
         ...FAST,
       });
-      expect(result.pass).toBe(true);
+      expect(result.pass).toBe(false);
       expect(quotePages).toBeLessThanOrEqual(4);
+      expect(result.resolution).toContain("ambiguous quote window");
+      expect(result.resolution).toContain("truncated");
+      expect(result.resolution).toContain("cannot be established");
       const evidence = JSON.parse(await readFile(result.evidencePath!, "utf8")) as {
-        window?: { truncated: boolean; quoteCount: number };
+        pass: boolean;
+        resolution?: string;
       };
-      expect(evidence.window?.truncated).toBe(true);
-      expect(evidence.window?.quoteCount).toBeGreaterThan(0);
+      expect(evidence.pass).toBe(false);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("aborts ambiguous semantics when the previous session's tape disagrees with prevDailyBar.c", async () => {
+    const root = await tempRoot("gate-c-ambiguous-");
+    const fallback = offlineGateCFetch("pre_market");
+    const fetchImpl = withOverride((url) => {
+      if (url.includes("/trades")) {
+        const parsed = new URL(url);
+        const start = Date.parse(parsed.searchParams.get("start") ?? "");
+        const end = Date.parse(parsed.searchParams.get("end") ?? "");
+        const all = [
+          { t: "2026-12-04T20:59:59Z", x: "V", p: 186.4, s: 180, z: "C" },
+          { t: "2026-12-05T00:45:12Z", x: "V", p: 186.33, s: 40, z: "C" },
+        ].filter((trade) => {
+          const t = Date.parse(trade.t);
+          return (!Number.isNaN(start) && t >= start) && (!Number.isNaN(end) && t <= end);
+        });
+        const body = JSON.stringify({ trades: all, next_page_token: null });
+        return {
+          ok: true,
+          status: 200,
+          text: async () => body,
+          json: async () => JSON.parse(body),
+        } as unknown as Response;
+      }
+      return undefined;
+    }, fallback);
+    try {
+      const result = await runGateC({
+        checkpoint: "pre_market",
+        offlineFixtures: true,
+        evidenceRoot: root,
+        fetchImpl,
+        ...FAST,
+      });
+      expect(result.pass).toBe(false);
+      expect(result.resolution).toContain("ambiguous semantics");
+      expect(result.resolution).toContain("186.4");
+      // The committed-config shape is never written from an ambiguous run.
+      expect(existsSync(result.configPath!)).toBe(false);
     } finally {
       await rm(root, { recursive: true, force: true });
     }
