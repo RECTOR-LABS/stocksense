@@ -1,0 +1,50 @@
+{
+  "page": {
+    "currentPage": 0,
+    "hasNextPage": false
+  },
+  "nodes": [
+    {
+      "id": "22831208-c25c-4380-a531-7ef9e3d2fa4f",
+      "reason": "Dividend",
+      "multiplier": 1.0028200945446666,
+      "previousMultiplier": 1.001701196801074,
+      "activationDateTime": "2026-12-02T01:30:00.000Z"
+    },
+    {
+      "id": "ec0d4ce6-2543-4105-a968-eb43a0712126",
+      "reason": "Dividend",
+      "multiplier": 1.001701196801074,
+      "previousMultiplier": 1.0009180758490996,
+      "activationDateTime": "2026-09-10T00:30:00.000Z"
+    },
+    {
+      "id": "8b11ea6b-8da1-4c09-9701-25c2d00f55fa",
+      "reason": "Dividend",
+      "multiplier": 1.0009180758490996,
+      "previousMultiplier": 1.000103090792305,
+      "activationDateTime": "2026-06-04T00:30:00.000Z"
+    },
+    {
+      "id": "2207e845-094f-4ba7-a701-c05eed26dff9",
+      "reason": "Dividend",
+      "multiplier": 1.000103090792305,
+      "previousMultiplier": 1.0000658218334353,
+      "activationDateTime": "2026-04-02T11:20:00.000Z"
+    },
+    {
+      "id": "cea001a8-85d0-4f07-93ca-c09c2095cf81",
+      "reason": "Dividend",
+      "multiplier": 1.0000658218334353,
+      "previousMultiplier": 1.00003086642674,
+      "activationDateTime": "2025-12-26T23:55:00.000Z"
+    },
+    {
+      "id": "42cfd77c-2e01-49f6-ad8d-c6cc8b37e00b",
+      "reason": "Dividend",
+      "multiplier": 1.00003086642674,
+      "previousMultiplier": 1,
+      "activationDateTime": "2025-10-02T23:55:00.000Z"
+    }
+  ]
+}
