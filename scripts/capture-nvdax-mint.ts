@@ -4,24 +4,30 @@
  * write the sanitized parsed account to `fixtures/solana/nvdax-mint.json`
  * (the recorded fixture Task 16's parser tests consume).
  *
- * The mint address comes from the committed Gate A evidence (the verified
- * xStocks-variant mint), never a hard-coded constant. Everything recorded is
+ * The mint address comes from the committed Gate A evidence — the newest
+ * `evidence/day-1/gate-a-*.json`'s live identity block (the verified
+ * xStocks-variant mint), never a hard-coded constant. Step 3 is gated on
+ * SOLANA_RPC_URL and the identity PASS, not on the route-coverage hold
+ * (RECTOR ruling 2026-12-05). Everything recorded is
  * public onchain data (mint/extensions/authorities); the sanitizer below
  * fails closed on anything outside that shape, and the RPC URL is never
  * printed or recorded. Read-only: no signing, no transaction, no broadcast
  * (no-signing invariant, SPEC-BE §2.2).
  */
-import { readFileSync, writeFile } from "node:fs";
+import { readdirSync, readFileSync, writeFile } from "node:fs";
 import { join } from "node:path";
 
 import { Connection, PublicKey } from "@solana/web3.js";
 
-const GATE_A_EVIDENCE = join("evidence", "catalogue", "nvda", "gate-a.json");
+const DAY1_DIR = join("evidence", "day-1");
 const FIXTURE_PATH = join("fixtures", "solana", "nvdax-mint.json");
 
 const SPL_TOKEN_PROGRAMS: Record<string, true> = {
+  // SPL Token (classic)
   TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA: true,
-  TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnGqXCp9MyzJ: true,
+  // SPL Token-2022 (xStocks variants mint under it; extensions carry the
+  // transfer hook and metadata the fixture records)
+  TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb: true,
 };
 
 /** Mint-account parsed shape this script records (jsonParsed, type "mint"). */
@@ -37,9 +43,11 @@ interface ParsedMintAccount {
 }
 
 interface GateAEvidenceFile {
-  mint?: string;
-  rwaId?: string;
   mode?: string;
+  identity?: {
+    ok?: boolean;
+    assets?: Array<{ symbol?: string; mint?: string }>;
+  };
 }
 
 function fail(message: string): never {
@@ -47,33 +55,60 @@ function fail(message: string): never {
   process.exit(1);
 }
 
+/** Newest committed day-1 Gate A file (gate-a-<date>.json); fails closed if none. */
+function newestGateAEvidencePath(): string {
+  let entries: string[];
+  try {
+    entries = readdirSync(DAY1_DIR);
+  } catch {
+    fail(`gate A evidence directory missing at ${DAY1_DIR} — run \`pnpm gate:a\` first`);
+  }
+  const candidates = entries
+    .filter((name) => name.startsWith("gate-a-") && name.endsWith(".json"))
+    .sort();
+  const newest = candidates[candidates.length - 1];
+  if (newest === undefined) {
+    fail(`no gate-a-*.json evidence in ${DAY1_DIR} — run \`pnpm gate:a\` first`);
+  }
+  return join(DAY1_DIR, newest);
+}
+
 function loadGateAMint(): string {
+  const path = newestGateAEvidencePath();
   let raw: string;
   try {
-    raw = readFileSync(GATE_A_EVIDENCE, "utf8");
+    raw = readFileSync(path, "utf8");
   } catch {
-    fail(`gate A evidence missing at ${GATE_A_EVIDENCE} — run \`pnpm gate:a\` first`);
+    fail(`gate A evidence missing at ${path} — run \`pnpm gate:a\` first`);
   }
   const evidence = JSON.parse(raw) as GateAEvidenceFile;
   if (evidence.mode !== "live") {
-    fail(`gate A evidence at ${GATE_A_EVIDENCE} is not a live run (mode ${String(evidence.mode)})`);
+    fail(`gate A evidence at ${path} is not a live run (mode ${String(evidence.mode)})`);
   }
-  if (typeof evidence.mint !== "string" || evidence.mint.length === 0) {
-    fail("gate A evidence carries no NVDAx mint — resolve identity before capture");
+  if (evidence.identity?.ok !== true) {
+    fail(`gate A evidence at ${path} failed check (1) identity — resolve it before capture`);
   }
-  return evidence.mint;
+  const mint = evidence.identity.assets?.find((asset) => asset.symbol === "NVDA")?.mint;
+  if (typeof mint !== "string" || mint.length === 0) {
+    fail(`gate A evidence at ${path} carries no NVDAx mint — resolve identity before capture`);
+  }
+  return mint;
 }
 
 /**
  * Fail-closed sanitizer: key material must never reach the fixture. Rejects
- * secret-shaped key names outright, refuses any long string (no field of a
- * jsonParsed mint account is ≥64 chars), and allows base58-length strings —
+ * secret-shaped key names outright, caps every string at 64 chars (only the
+ * TokenMetadata text fields uri/name/symbol may run to 256 — public
+ * off-chain metadata pointers), and allows base58-length strings —
  * the authority/address/program identifier space — only under keys whose
  * name marks them as public identifiers. Anything else aborts the capture.
  */
 const FORBIDDEN_KEY_RE = /priv|secret|seed|mnemon|keypair|entropy/i;
 const BASE58_KEY_RE = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
-const PUBLIC_ID_KEY_RE = /(^|_)mint$|address$|authorit(y|ies)$|programId$|^owner$|^delegate$/;
+// Case-insensitive on purpose: onchain parsed shapes vary key casing
+// (metadataAddress, updateAuthority) while naming the same public-id space;
+// forbidden key names are already rejected by FORBIDDEN_KEY_RE above.
+const PUBLIC_ID_KEY_RE = /(^|_)mint$|address$|authorit(y|ies)$|programId$|^owner$|^delegate$/i;
 
 function assertPublicMintData(value: unknown, path: string): void {
   if (Array.isArray(value)) {
@@ -90,11 +125,16 @@ function assertPublicMintData(value: unknown, path: string): void {
     return;
   }
   if (typeof value === "string") {
-    if (value.length >= 64) {
-      fail(`sanitizer: unexpected long string (${value.length} chars) at ${path}`);
+    const key = path.split(".").pop() ?? "";
+    // TokenMetadata extension text fields (uri/name/symbol) are public
+    // off-chain metadata pointers, capped by the program well below this
+    // bound; every other field stays at the original strict 64-char ceiling.
+    const maxLen = /^(uri|name|symbol)$/i.test(key) ? 256 : 64;
+    if (value.length >= maxLen) {
+      fail(`sanitizer: unexpected long string (${value.length} chars) at ${path} (ceiling ${maxLen})`);
     }
-    if (BASE58_KEY_RE.test(value) && !PUBLIC_ID_KEY_RE.test(path.split(".").pop() ?? "")) {
-      fail(`sanitizer: base58-length string under non-identifier key at ${path} — extend the public-id allowlist only after verifying it is a public onchain identifier`);
+    if (BASE58_KEY_RE.test(value) && !PUBLIC_ID_KEY_RE.test(key)) {
+      fail(`sanitizer: base58-length string under non-identifier key at ${key} at ${path} — extend the public-id allowlist only after verifying it is a public onchain identifier`);
     }
   }
 }
