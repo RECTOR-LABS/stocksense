@@ -105,6 +105,12 @@ describe("JupiterQueue admission", () => {
     expect(tooSoon.admitted).toBe(false);
     expect(tooSoon.retryAfterMs).toBe(1100);
 
+    // Spacing is a property of the one shared stream: a reserve call is bound
+    // by the normal admit's spacing too (SPEC-BE §5.7 one shared queue).
+    const reserveTooSoon = await queue.acquire("reserve");
+    expect(reserveTooSoon.admitted).toBe(false);
+    expect(reserveTooSoon.retryAfterMs).toBe(1100);
+
     vi.advanceTimersByTime(1100); // 2100 ms after the first admit
     expect((await queue.acquire("normal")).admitted).toBe(true);
 
@@ -115,6 +121,11 @@ describe("JupiterQueue admission", () => {
 
     vi.advanceTimersByTime(1100); // 2100 ms after the second admit
     expect((await queue.acquire("normal")).admitted).toBe(true);
+
+    vi.advanceTimersByTime(1000);
+    const reserveAfterNormal = await queue.acquire("reserve");
+    expect(reserveAfterNormal.admitted).toBe(false);
+    expect(reserveAfterNormal.retryAfterMs).toBe(1100);
   });
 });
 
