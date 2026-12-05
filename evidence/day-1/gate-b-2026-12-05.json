@@ -1,0 +1,45 @@
+{
+  "gate": "B",
+  "description": "Funded mainnet smoke test — SPEC-BE §8 Gate B (preflight, taker order, transfer-hook simulation, dflow-okx behavior, route coverage, no-signing guard)",
+  "mode": "live",
+  "ranAt": {
+    "nowUtc": "2026-12-05T10:21:18.366Z",
+    "nowEt": "2026-12-05T05:21:18-05:00"
+  },
+  "evaluationClock": "wall clock",
+  "pass": false,
+  "takerPublicAddress": "1nc1nerator11111111111111111111111111111111",
+  "identity": {
+    "ok": true,
+    "issuers": {
+      "xstocksId": "xstocks-ecosystem",
+      "ondoId": "ondo-tokenized-assets"
+    },
+    "assets": [
+      {
+        "symbol": "NVDA",
+        "notes": [],
+        "rwaId": "nvidia",
+        "mint": "Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh",
+        "ondoVariantId": "nvidia-ondo-tokenized-stock",
+        "ondoSymbol": "nvdaon"
+      }
+    ]
+  },
+  "preflight": {
+    "sufficient": false,
+    "takerPublicAddress": "1nc1nerator11111111111111111111111111111111",
+    "outputMint": "Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh",
+    "actualUsdcBase": "1172334177",
+    "requiredUsdcBase": "101000000",
+    "actualSolLamports": "0",
+    "requiredSolLamports": "115000",
+    "usdcAtaExists": true,
+    "outputAtaExists": true,
+    "ataRentLamports": "0",
+    "slot": 477741356,
+    "checkedAtUtc": "2026-12-05T10:21:19.227Z",
+    "freshUntilUtc": "2026-12-05T10:21:49.227Z"
+  },
+  "resolution": "FUNDED_TAKER_INSUFFICIENT: sol short — actual 0 < required 115000 (signature 5000 + prioritization estimate 100000 + ata rent 0 + margin 10000) — no unfunded fallback proceeds"
+}
