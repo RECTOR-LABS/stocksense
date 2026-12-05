@@ -239,12 +239,29 @@ async function loadGateAEvidence(symbol: string, root: string): Promise<GateAEvi
   const sym = symbol.toUpperCase();
   const cataloguePath = join(root, "catalogue", sym.toLowerCase(), "gate-a.json");
   if (await fileExists(cataloguePath)) {
+    // The catalogue gate-a.json carries ONLY the per-symbol record (runGateA
+    // writes it when a symbol passes); the run-level identity block exists
+    // only in the day-1 record. Surface it here — preferring the catalogue
+    // file alone would leave identity unresolved forever and a PASSED symbol
+    // could never be admitted (Task 9 review fix, re-entry path for NVDA
+    // post-reindex and for Task 20's TSLA). A missing or unparsable day-1
+    // record fails closed: identity stays unresolved.
     const symbolEvidence = parseEvidence(
       GateASymbolEvidenceSchema,
       await readJsonFile(cataloguePath),
       cataloguePath,
     );
-    return { source: "catalogue", fileName: cataloguePath, mode: symbolEvidence.mode, ranAt: { nowUtc: "", nowEt: "" }, symbolEvidence };
+    const day1Path = await newestDay1File("gate-a", root);
+    const day1 = day1Path === null ? null : GateAEvidenceSchema.safeParse(await readJsonFile(day1Path));
+    return {
+      source: "catalogue",
+      fileName: cataloguePath,
+      mode: symbolEvidence.mode,
+      ranAt: day1?.success === true ? day1.data.ranAt : { nowUtc: "", nowEt: "" },
+      resolution: day1?.success === true ? day1.data.resolution : undefined,
+      identity: day1?.success === true ? day1.data.identity : undefined,
+      symbolEvidence,
+    };
   }
   const day1Path = await newestDay1File("gate-a", root);
   if (day1Path === null) {
@@ -633,7 +650,14 @@ export async function captureOnchainEvidence(symbol: string, opts: CaptureOnchai
   if (rpcUrl === undefined || rpcUrl.length === 0) {
     throw new GateEvidenceMissing("live onchain capture requires SOLANA_RPC_URL (loaded from the checkout's .env) — set it before running");
   }
-  const endpoint: string = rpcUrl;
+  let endpoint: URL;
+  try {
+    endpoint = new URL(rpcUrl);
+  } catch {
+    // A malformed value would surface inside a fetch TypeError message that
+    // main() prints — refuse the capture naming the variable, never the value.
+    throw new GateEvidenceMissing("SOLANA_RPC_URL is not a valid URL — refusing to echo its value");
+  }
   const cluster = process.env.SOLANA_CLUSTER ?? "mainnet-beta";
   if (cluster !== "mainnet-beta") {
     throw new GateEvidenceMissing(`SOLANA_CLUSTER must be mainnet-beta (got ${cluster}) — devnet is out of scope entirely (SPEC-BE §2.2)`);

@@ -401,6 +401,32 @@ describe("assembleGateResult", () => {
     expect(result.notes.join("\n")).toMatch(/gate B evidence absent/);
   });
 
+  it("keeps identity resolvable on the re-entry path: catalogue gate-a.json (pass) + day-1 identity block", async () => {
+    const root = await makeTree();
+    await seedFullTree(root, { gateB: null, gateC1630: null, gateCPre: null });
+    // runGateA writes the catalogue file ONLY on pass, carrying ONLY the
+    // per-symbol record — the identity block lives in the day-1 file.
+    const day1 = gateADay1({});
+    const symbolRecord = (day1.symbols as Record<string, Record<string, unknown>>).NVDA;
+    await writeJson(join(root, "catalogue", "nvda", "gate-a.json"), symbolRecord);
+    const result = await assembleGateResult("nvda", { evidenceRoot: root });
+    expect(result.checks.identity).toBe(true);
+    expect(result.checks.routeCoverage).toBe(true);
+    expect(result.checks.tradeFreshness).toBe(true);
+    expect(result.notes.join("\n")).toMatch(/gate A catalogue evidence/);
+    expect(result.notes.join("\n")).toMatch(/2026-12-04T22:05:14-05:00/); // day-1 ranAt surfaced
+  });
+
+  it("fails identity closed when the catalogue gate-a.json exists but no day-1 record does", async () => {
+    const root = await makeTree();
+    const symbolRecord = (gateADay1({}).symbols as Record<string, Record<string, unknown>>).NVDA;
+    await writeJson(join(root, "catalogue", "nvda", "gate-a.json"), symbolRecord);
+    await seedFullTree(root, { gateA: null, gateB: null, gateC1630: null, gateCPre: null });
+    const result = await assembleGateResult("nvda", { evidenceRoot: root });
+    expect(result.checks.identity).toBe(false);
+    expect(result.notes.join("\n")).toMatch(/lacks the identity block/);
+  });
+
   it("requires the §9.3 onchain and multiplier evidence files, naming the capture command", async () => {
     const root = await makeTree();
     await seedFullTree(root, { onchain: null });
@@ -575,6 +601,22 @@ describe("captureOnchainEvidence", () => {
     const root = await makeTree();
     await seedFullTree(root, { onchain: null, gateC1630: null, gateCPre: null, gateB: null });
     await expect(captureOnchainEvidence("nvda", { evidenceRoot: root, rpcUrl: "" })).rejects.toThrow(/SOLANA_RPC_URL/);
+  });
+
+  it("refuses a malformed SOLANA_RPC_URL without echoing its value", async () => {
+    const root = await makeTree();
+    await seedFullTree(root, { onchain: null, gateC1630: null, gateCPre: null, gateB: null });
+    const malformed = "ht tp://user:credential@host";
+    try {
+      await captureOnchainEvidence("nvda", { evidenceRoot: root, rpcUrl: malformed });
+      throw new Error("capture should have failed on the malformed URL");
+    } catch (err) {
+      expect(err).toBeInstanceOf(GateEvidenceMissing);
+      const message = err instanceof Error ? err.message : String(err);
+      expect(message).toMatch(/SOLANA_RPC_URL is not a valid URL/);
+      expect(message).not.toContain("credential");
+      expect(message).not.toContain(malformed);
+    }
   });
 
   it("throws when the account is not a parsed mint", async () => {
