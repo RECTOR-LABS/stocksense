@@ -13,7 +13,8 @@
     "gate:a": "tsx scripts/gate-a-route-coverage.ts",
     "gate:b": "tsx scripts/gate-b-funded-smoke.ts",
     "gate:c": "tsx scripts/gate-c-alpaca-semantics.ts",
-    "gate:result": "tsx scripts/gates/gate-result.ts"
+    "gate:result": "tsx scripts/gates/gate-result.ts",
+    "gate:e": "tsx scripts/gate-e-catalogue-entry.ts"
   },
   "dependencies": {
     "@solana/spl-token": "0.4.15",
