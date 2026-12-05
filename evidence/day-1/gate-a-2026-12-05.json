@@ -450,7 +450,7 @@
       "reading": "CoinGecko's onchain index covers the deep Raydium/Orca/Meteora pairs but not the GoonFi/Riptide/BinaryFi venues Jupiter's Metis router prefers; no winning route in any of the 10 attempts had every hop resolvable via pools/{ammKey} (3 further attempts were refused pre-verification by the §3.4 topology check on split-path shapes)."
     },
     "blockedSteps": [
-      "Step 3 mint fixture: capture-nvdax-mint.ts consumes catalogue/nvda/gate-a.json (written on symbol pass only); SOLANA_RPC_URL is now present in the secret env, so the capture unblocks the moment a route PASS writes that file",
+      "Step 3 mint fixture: DELIVERED 2026-12-05T03:15Z — capture sourced the mint from this file's live identity block (Step 3 was gated on SOLANA_RPC_URL + identity PASS only, per the ruling; fixtures/solana/nvdax-mint.json written, manifest leg (3) recorded). The hold now covers the route PASS (check 2) and the pass-only catalogue gate-a.json files alone",
       "Step 5 pass commit: withheld per the Step 5 FAIL discipline (no pass may be committed)"
     ]
   }
