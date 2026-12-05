@@ -7,9 +7,12 @@
  * server ignores unknown parameters, so a `network` there would silently
  * work while violating the contract; the request-spy tests pin both.
  * Multiplier values are returned as exact decimal strings (the domain
- * MultiplierEvidence contract stores strings), the API's zero sentinels for
- * absent pending data normalize to null, and a null reason means no pending
- * event, so getMultiplier resolves null. Unknown reason values reject the
+ * MultiplierEvidence contract stores strings) and the API's zero sentinels
+ * for absent pending data normalize to null. A reason-less response resolves
+ * as the evidence-shaped record `{ currentMultiplier, newMultiplier: null,
+ * activationDateTime: null, reason: null }` — the observed no-event live
+ * state (controller ruling of record, 2026-12-05); the bare null return is
+ * reserved for provider absence/failure. Unknown reason values reject the
  * zod parse — `Administrative` is the documented "other" category and no
  * `Other` enum is invented. These endpoints are public and keyless; no
  * credentials or signing material exist on this client.
@@ -77,7 +80,7 @@ export interface XstocksMultiplier {
   newMultiplier: string | null;
   /** Pending activation as UTC ISO, or null when no activation is scheduled. */
   activationDateTime: string | null;
-  reason: MultiplierReason;
+  reason: MultiplierReason | null;
 }
 
 export interface XstocksMultiplierHistoryRow {
@@ -103,7 +106,7 @@ export interface XstocksClientOptions {
 }
 
 export interface XstocksClient {
-  /** Null when the issuer reports no pending multiplier event. */
+  /** Null is reserved for provider absence/failure; a parsed 200 always yields the record. */
   getMultiplier(symbol: string): Promise<XstocksMultiplier | null>;
   getMultiplierHistory(symbol: string): Promise<XstocksMultiplierHistoryRow[]>;
   getIssuerStatus(symbol: string): Promise<XstocksIssuerStatus>;
@@ -135,14 +138,12 @@ function activationToIso(raw: number | string | null | undefined): string | null
   return toUtcIso(raw);
 }
 
-function toMultiplier(raw: z.infer<typeof RawMultiplierSchema>): XstocksMultiplier | null {
-  const reason = raw.reason ?? null;
-  if (reason === null) return null;
+function toMultiplier(raw: z.infer<typeof RawMultiplierSchema>): XstocksMultiplier {
   return {
     currentMultiplier: decimalString(raw.currentMultiplier),
     newMultiplier: raw.newMultiplier ? decimalString(raw.newMultiplier) : null,
     activationDateTime: activationToIso(raw.activationDateTime),
-    reason,
+    reason: raw.reason ?? null,
   };
 }
 

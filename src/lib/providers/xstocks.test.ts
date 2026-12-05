@@ -112,7 +112,7 @@ describe("createXstocksClient ss-20 request contract", () => {
     expect(new URL(url).searchParams.get("network")).toBeNull();
   });
 
-  it("getMultiplier fails closed on a 404 instead of reporting no event", async () => {
+  it("getMultiplier fails closed on a 404 instead of resolving a bare null", async () => {
     const fetchStub = fixtureFetch({ "/multiplier": { status: 404 } });
     const client = makeClient(fetchStub);
 
@@ -121,13 +121,18 @@ describe("createXstocksClient ss-20 request contract", () => {
 });
 
 describe("createXstocksClient fixture parsing", () => {
-  it("multiplier fixture (observed no-event NVDAx state) resolves null", async () => {
+  it("multiplier fixture (observed no-event NVDAx state) resolves the evidence-shaped record", async () => {
     const fetchStub = fixtureFetch(ALL_ROUTES);
     const client = makeClient(fetchStub);
 
     const result = await client.getMultiplier("NVDAx");
 
-    expect(result).toBeNull();
+    expect(result).toEqual({
+      currentMultiplier: "1.0028200945446666",
+      newMultiplier: null,
+      activationDateTime: null,
+      reason: null,
+    });
   });
 
   it("getMultiplier parses a pending event into string multipliers and ISO activation", async () => {
