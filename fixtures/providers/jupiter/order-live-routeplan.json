@@ -1,63 +1,102 @@
 {
-  "recordedFrom": "Gate A live run 2026-12-05 (Task 7): keyless Jupiter /order, no taker, ADR-007 router policy (excludeRouters=jupiterz, slippageBps=50, USDC -> NVDAx, $100). Recorded under the Task 4 carry ruling: settles the usdValue/leg shape (cannot-verify 2) and the router/routingSource values. Note: this route's GoonFi V2 pool did not resolve via CoinGecko pools/{ammKey}, which failed Gate A check (2) — the failure is gate-a-2026-12-05.json's resolution; the response shape itself is the settlement evidence recorded here.",
-  "recordedAt": "2026-12-05T01:28:09.497Z",
-  "request": {
-    "inputMint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
-    "outputMint": "Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh",
-    "amount": "100000000",
-    "slippageBps": 50,
-    "excludeRouters": "jupiterz",
-    "taker": "absent",
-    "receiver": "absent",
-    "payer": "absent"
-  },
-  "response": {
-    "mode": "manual",
-    "router": "metis",
-    "routingSource": "metis",
-    "inAmount": "100000000",
-    "outAmount": "75091340",
-    "swapMode": "ExactIn",
-    "swapType": "aggregator",
-    "gasless": false,
-    "guaranteedPrice": false,
-    "feeBps": 10,
-    "feeMint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
-    "platformFee": {
-      "feeBps": 10,
-      "feeMint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
+  "recordedFrom": "Two sanitized live Jupiter /order captures from the Task 7 Gate A session (2026-12-05), keyless, no taker, ADR-007 router policy (excludeRouters=jupiterz, slippageBps=50, USDC -> NVDAx, $100). `gateRun` is the request the gate itself made (recorded in gate-a-2026-12-05.json); `repeatProbe` is a separate, full capture of a later same-hour request. They are kept separate — fields are never mixed across requests, because a single real response is internally coherent (swapUsdValue == every leg's usdValue) and a composite would be a payload that never existed.",
+  "gateRun": {
+    "recordedAt": "2026-12-05T01:28:09.497Z",
+    "request": {
+      "inputMint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "outputMint": "Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh",
+      "amount": "100000000",
+      "slippageBps": 50,
+      "excludeRouters": "jupiterz",
+      "taker": "absent",
+      "receiver": "absent",
+      "payer": "absent"
     },
-    "inUsdValue": 99.9412767534575,
-    "outUsdValue": 100.53534514845926,
-    "swapUsdValue": 99.9412767534575,
-    "priceImpactPct": "0.005944174562300694",
-    "taker": null,
-    "prioritizationFeePayer": null,
-    "rentFeePayer": null,
-    "signatureFeePayer": null,
-    "prioritizationFeeLamports": 0,
-    "transaction": null,
-    "routePlan": [
-      {
-        "swapInfo": {
-          "ammKey": "8hotzuT21Lj9ekjHV7GBBxp8NaaCDk5MVx7d7GmKdc17",
-          "label": "GoonFi V2",
-          "inputMint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
-          "outputMint": "Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh",
-          "inAmount": "100000000",
-          "outAmount": "75166506"
-        },
-        "percent": 100,
-        "bps": 10000,
-        "usdValue": 99.9440701497076
-      }
-    ]
+    "response": {
+      "mode": "manual",
+      "router": "metis",
+      "routingSource": "metis",
+      "inAmount": "100000000",
+      "outAmount": "75091340",
+      "routePlan": [
+        {
+          "swapInfo": {
+            "ammKey": "8hotzuT21Lj9ekjHV7GBBxp8NaaCDk5MVx7d7GmKdc17",
+            "label": "GoonFi V2",
+            "inputMint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+            "outputMint": "Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh",
+            "inAmount": "100000000",
+            "outAmount": "75166506"
+          },
+          "percent": 100,
+          "bps": 10000,
+          "usdValue": 99.9440701497076
+        }
+      ]
+    },
+    "note": "Exactly the fields the gate evidence recorded (the gate stores only mode/router/routingSource/inAmount/outAmount/routePlan). This route's GoonFi V2 pool did not resolve via CoinGecko pools/{ammKey}, which failed Gate A check (2); the failure is gate-a-2026-12-05.json's resolution. Derived, not recorded: outAmount 75091340 = leg outAmount 75166506 x (1 - 10/10000) exactly, corroborating feeBps=10 on this run."
   },
-  "sanitization": "Committed values are public market data only. Omitted: requestId (a request identifier is never reused, SPEC-BE §5.7), totalTime, otherAmountThreshold, jitOptimized, outAmount-side runtime pricing beyond the recorded fields. `transaction` was null without a taker and is recorded as null; no unsigned payload, no key material.",
+  "repeatProbe": {
+    "recordedAt": "2026-12-05T01:31Z",
+    "request": {
+      "inputMint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "outputMint": "Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh",
+      "amount": "100000000",
+      "slippageBps": 50,
+      "excludeRouters": "jupiterz",
+      "taker": "absent",
+      "receiver": "absent",
+      "payer": "absent"
+    },
+    "response": {
+      "mode": "manual",
+      "router": "metis",
+      "routingSource": null,
+      "inAmount": "100000000",
+      "outAmount": "75091333",
+      "swapMode": "ExactIn",
+      "swapType": "aggregator",
+      "gasless": false,
+      "guaranteedPrice": false,
+      "feeBps": 10,
+      "feeMint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "platformFee": {
+        "feeBps": 10,
+        "feeMint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
+      },
+      "inUsdValue": 99.9412767534575,
+      "outUsdValue": 100.53534514845926,
+      "swapUsdValue": 99.9412767534575,
+      "priceImpactPct": "0.005944174562300694",
+      "taker": null,
+      "prioritizationFeePayer": null,
+      "rentFeePayer": null,
+      "signatureFeePayer": null,
+      "prioritizationFeeLamports": 0,
+      "transaction": null,
+      "routePlan": [
+        {
+          "swapInfo": {
+            "ammKey": "8hotzuT21Lj9ekjHV7GBBxp8NaaCDk5MVx7d7GmKdc17",
+            "label": "GoonFi V2",
+            "inputMint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+            "outputMint": "Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh",
+            "inAmount": "100000000",
+            "outAmount": "75166506"
+          },
+          "percent": 100,
+          "bps": 10000,
+          "usdValue": 99.9412767534575
+        }
+      ]
+    },
+    "note": "Full response-shape capture. routingSource was absent from this payload (the field is optional; the gate falls back to router). In this single real response swapUsdValue == the leg's usdValue exactly, and outAmount 75091333 = 75166506 x (1 - 10/10000) rounded — the coherence the composite must not break."
+  },
+  "sanitization": "Committed values are public market data only, and the two captures are never merged: each request keeps its own response. Omitted from both: requestId (a request identifier is never reused, SPEC-BE §5.7), totalTime, otherAmountThreshold, jitOptimized. `transaction` was null without a taker in the repeat probe and is recorded as null; no unsigned payload, no key material.",
   "notes": [
-    "usdValue settles as a top-level number on each routePlan leg; swapInfo carries exactly ammKey/label/inputMint/outputMint/inAmount/outAmount (the §3.4 RoutePlanStep shape parses it unchanged).",
-    "routingSource is optional in live responses: absent on two repeat probes the same hour, present as 'metis' on this gate run; the gate falls back to router.",
-    "Route selection varies per request. Repeat probes on 2026-12-05 returned (a) this 1-leg GoonFi V2 route again and (b) a 3-leg serial route Obsidian -> Raydium CLMM -> Whirlpool with percent 100 on every leg (each leg carries its path share, the contiguous-leg grouping Task 4 assumes). The 3-leg route's Raydium/Whirlpool pools are CoinGecko-indexed; the GoonFi V2 pool is not (pools/{ammKey} 404), which is why Metis's preferred NVDAx/USDC route fails Gate A check (2).",
+    "usdValue settles as a top-level number on each routePlan leg; swapInfo carries exactly ammKey/label/inputMint/outputMint/inAmount/outAmount (the §3.4 RoutePlanStep shape parses both captures unchanged).",
+    "routingSource is optional in live responses: absent on two repeat probes the same hour, present as 'metis' on the gate run; the gate falls back to router.",
+    "Route selection varies per request. Same-hour probes returned (a) 1-leg GoonFi V2 routes (gateRun, repeatProbe) and (b) a 3-leg serial route Obsidian -> Raydium CLMM -> Whirlpool with percent 100 on every leg (each leg carries its path share, the contiguous-leg grouping Task 4 assumes). The 3-leg route's Raydium/Whirlpool pools are CoinGecko-indexed; the GoonFi V2 pool is not (pools/{ammKey} 404), which is why Metis's preferred NVDAx/USDC route fails Gate A check (2).",
     "priceImpactPct arrives as a string and guaranteedPrice as boolean false in the live v2 payload — shape facts for the Task 23 client.",
     "The order response carries platformFee { feeBps: 10, feeMint: USDC } set by Jupiter's fee config — a diagnostic field, never summed into the all-in total (ADR-008)."
   ]

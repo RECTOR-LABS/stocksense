@@ -739,51 +739,70 @@ describe("fetchJupiterRoutePlan", () => {
     await fetchJupiterRoutePlan(OFFLINE_FIXTURE.nvdaXMint, { ...FAST, minSpacingMs: spacing });
     await fetchJupiterRoutePlan(OFFLINE_FIXTURE.nvdaXMint, { ...FAST, minSpacingMs: spacing });
     expect(startedAt).toHaveLength(2);
-    expect(startedAt[1] - startedAt[0]).toBeGreaterThanOrEqual(spacing);
+    // −1: the stub stamps a tick after the module clock sets the spacing
+    // anchor, so the measured gap can sit 1ms under the floor at ms resolution.
+    expect(startedAt[1] - startedAt[0]).toBeGreaterThanOrEqual(spacing - 1);
   });
 });
 
 /**
- * The Task 7 carry: the first live Jupiter /order response, recorded
- * sanitized after the Gate A live run. It settles the usdValue shape
- * (Task 4 cannot-verify 2), the leg-order assumption behind path grouping
- * (Task 4 r1 re-review), and the router/routingSource values the offline
- * fixtures could only model.
+ * The Task 7 carry: sanitized live Jupiter /order captures, recorded after
+ * the Gate A live run. They settle the usdValue shape (Task 4 cannot-verify
+ * 2), the leg-order assumption behind path grouping (Task 4 r1 re-review),
+ * and the router/routingSource values the offline fixtures could only model.
+ * The file keeps its two captures separate (`gateRun`, `repeatProbe`) — a
+ * single real response is internally coherent, so merging requests would
+ * fabricate a payload that never existed.
  */
 describe("recorded live Jupiter /order fixture", () => {
   const LIVE_ORDER_PATH = join("fixtures", "providers", "jupiter", "order-live-routeplan.json");
 
-  interface LiveOrderFixture {
+  interface LiveOrderCapture {
     recordedAt: string;
     request: { inputMint: string; amount: string; slippageBps: number; excludeRouters: string };
     response: {
       mode?: string;
       router?: string;
-      routingSource?: string;
+      routingSource?: string | null;
       inAmount?: string;
       outAmount?: string;
+      swapUsdValue?: number;
       routePlan: RoutePlanStep[];
     };
   }
 
-  function readLiveOrder(): LiveOrderFixture {
-    return JSON.parse(readFileSync(LIVE_ORDER_PATH, "utf8")) as LiveOrderFixture;
+  interface LiveOrderFixture {
+    recordedFrom: string;
+    gateRun: LiveOrderCapture;
+    repeatProbe: LiveOrderCapture;
   }
 
-  it("records a manual Metis-routed order whose routePlan parses and passes topology", () => {
-    const recorded = readLiveOrder();
-    expect(recorded.response.mode).toBe("manual");
-    expect(recorded.response.router?.toLowerCase()).toBe("metis");
-    expect(typeof recorded.response.routingSource).toBe("string");
-    expect(recorded.response.routingSource?.length).toBeGreaterThan(0);
-    expect(recorded.request.excludeRouters).toBe("jupiterz");
-    expect(recorded.request.slippageBps).toBe(50);
+  it("records the gate run as a manual Metis order whose routePlan parses and passes topology", () => {
+    const gate = (JSON.parse(readFileSync(LIVE_ORDER_PATH, "utf8")) as LiveOrderFixture).gateRun;
+    expect(gate.response.mode).toBe("manual");
+    expect(gate.response.router?.toLowerCase()).toBe("metis");
+    expect(gate.response.routingSource).toBe("metis");
+    expect(gate.request.excludeRouters).toBe("jupiterz");
+    expect(gate.request.slippageBps).toBe(50);
     // The §3.4 schema is the usdValue/leg-shape settlement: it parses the
     // provider payload exactly as the runtime route gate will consume it.
-    const steps = z.array(RoutePlanStepSchema).parse(recorded.response.routePlan);
+    const steps = z.array(RoutePlanStepSchema).parse(gate.response.routePlan);
     expect(steps.length).toBeGreaterThanOrEqual(1);
     // The real leg order validates the contiguous-leg path grouping the
     // topology check assumes (Task 4 r1 re-review).
     assertRouteTopology(steps);
+  });
+
+  it("keeps the repeat probe a separate, internally coherent capture", () => {
+    const probe = (JSON.parse(readFileSync(LIVE_ORDER_PATH, "utf8")) as LiveOrderFixture).repeatProbe;
+    // routingSource is optional in live responses (absent here); the gate's
+    // fallback to router covers it.
+    expect(probe.response.routingSource ?? null).toBeNull();
+    const steps = z.array(RoutePlanStepSchema).parse(probe.response.routePlan);
+    assertRouteTopology(steps);
+    // Single-response coherence: swapUsdValue equals the legs' usdValue —
+    // the invariant that forbids merging fields across the two requests.
+    const legValue = steps.reduce((sum, leg) => sum + leg.usdValue, 0);
+    expect(probe.response.swapUsdValue).toBeCloseTo(legValue, 10);
   });
 });
