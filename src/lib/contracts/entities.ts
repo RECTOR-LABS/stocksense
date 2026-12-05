@@ -213,7 +213,8 @@ export const MultiplierEvidenceSchema = z.object({
     multiplier: z.string().min(1),
     newMultiplier: z.string().nullable(),
     newMultiplierEffectiveAt: z.iso.datetime().nullable(),
-    observedSlot: z.number().int().nonnegative(),
+    /** RPC slot of the mint read; null when the caller did not capture it (Task 16's MintExtensionState carries no slot). */
+    observedSlot: z.number().int().nonnegative().nullable(),
     observedAt: z.iso.datetime(),
   }),
   history: z.object({
