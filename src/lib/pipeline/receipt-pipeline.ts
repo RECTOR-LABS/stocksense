@@ -334,6 +334,7 @@ function evaluateMultiplierOrBlock(
   mint: string,
   nowMs: number,
   slot: number,
+  values: CopyValues,
 ): { evidence: MultiplierEvidence } | StageFailure {
   const result = evaluateMultiplier({
     xstocks: state.xstocks,
@@ -351,7 +352,7 @@ function evaluateMultiplierOrBlock(
     return {
       blocked: blockedReceipt(
         { reason: result.blockReason, explanation: "", detail: { ...result.diagnostic } },
-        {},
+        values,
         nowMs,
       ),
     };
@@ -529,7 +530,7 @@ export async function runReceiptFlow(
 
   const slot = await readBlockHeight(deps);
   const multiplierState = await readMultiplierState(deps, identity.xstocks.rawSymbol, mint);
-  const multiplierOutcome = evaluateMultiplierOrBlock(multiplierState, mint, nowMs, slot);
+  const multiplierOutcome = evaluateMultiplierOrBlock(multiplierState, mint, nowMs, slot, values);
   if ("blocked" in multiplierOutcome) return multiplierOutcome.blocked;
   const multiplier = multiplierOutcome.evidence;
 
@@ -700,9 +701,18 @@ export async function runPreviewFlow(
     return { found: false };
   }
 
+  // Copy substitution values from the stored receipt's own identity fields
+  // (T2 ruling): placeholder-bearing deck entries (ONCHAIN_PAUSED,
+  // CG_STALE_TRADE) must compose to 200 BlockedReceipts, never throw.
+  const values: CopyValues = {
+    "issuer-name": receipt.variant.issuer.name,
+    ticker: receipt.variant.underlying.symbol,
+    variant: receipt.variant.rawSymbol,
+  };
+
   const block = (stage: StageBlocked): { found: true; response: BlockedReceipt } => ({
     found: true,
-    response: blockedReceipt(stage, {}, nowMs),
+    response: blockedReceipt(stage, values, nowMs),
   });
 
   // (2) quote expiry — the receipt's countdown anchor.
@@ -733,7 +743,7 @@ export async function runPreviewFlow(
     receipt.variant.underlying.symbol,
     supported,
     deps.cg,
-    {},
+    values,
     nowMs,
   );
   if ("blocked" in identityOutcome) return { found: true, response: identityOutcome.blocked };
@@ -758,6 +768,7 @@ export async function runPreviewFlow(
     receipt.variant.mint,
     nowMs,
     slot,
+    values,
   );
   if ("blocked" in multiplierOutcome) return { found: true, response: multiplierOutcome.blocked };
 
@@ -813,7 +824,7 @@ export async function runPreviewFlow(
             explanation: "",
             detail: { provider: "coingecko", status: err.status },
           },
-          {},
+          values,
           nowMs,
         ),
       };
@@ -882,7 +893,7 @@ export async function runPreviewFlow(
     taker.routePlan,
     receipt.variant.mint,
     deps.cg,
-    {},
+    values,
     nowMs,
   );
   if ("blocked" in routeGate) return { found: true, response: routeGate.blocked };

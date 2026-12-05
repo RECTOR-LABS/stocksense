@@ -21,6 +21,7 @@ import {
   makeWorld,
   NVDAX_MINT,
   NOW_MS,
+  orderBody,
   OTHER_MINT,
   serveDefaultOrders,
   TAKER,
@@ -557,6 +558,67 @@ describe("preview flow — stub-condition table", () => {
     if ("reason" in result.response)
       throw new Error(`expected success, blocked: ${result.response.reason}`);
     expect(result.response.simulation.ok).toBe(true);
+  });
+
+  it("a mint paused since the receipt answers ONCHAIN_PAUSED with the variant substituted", async () => {
+    const world = makeWorld({ fundedTaker: TAKER });
+    serveDefaultOrders(world, NVDAX_MINT);
+    const receipt = await freshReceipt(world);
+    world.state.solana.paused = true;
+    const result = await runPreviewFlow(world.deps, {
+      receiptId: receipt.receiptId,
+      taker: TAKER,
+      declaredRegion: null,
+    });
+    const blocked = expectBlocked(expectFound(result).response);
+    expect(blocked.reason).toBe("ONCHAIN_PAUSED");
+    expect(blocked.explanation).toBe(
+      "Transfers of NVDAx are paused onchain right now. Even a valid quote cannot execute while the pause is active.",
+    );
+    expectDeckCopy(blocked, true);
+    expect(world.orderCalls.filter((url) => url.includes("taker="))).toHaveLength(0);
+  });
+
+  it("a multiplier that disagrees since the receipt answers MULTIPLIER_CONFLICT", async () => {
+    const world = makeWorld({ fundedTaker: TAKER });
+    serveDefaultOrders(world, NVDAX_MINT);
+    const receipt = await freshReceipt(world);
+    world.state.xstocks.multiplier = "1.05";
+    const result = await runPreviewFlow(world.deps, {
+      receiptId: receipt.receiptId,
+      taker: TAKER,
+      declaredRegion: null,
+    });
+    const blocked = expectBlocked(expectFound(result).response);
+    expect(blocked.reason).toBe("MULTIPLIER_CONFLICT");
+    expect(blocked.detail.apiValue).toBe("1.05");
+    expectDeckCopy(blocked);
+    expect(world.orderCalls.filter((url) => url.includes("taker="))).toHaveLength(0);
+  });
+
+  it("a $500 request against a $101-funded taker keeps the receipt educational and blocks the preview", async () => {
+    const world = makeWorld({ fundedTaker: TAKER, usdcBase: "101000000" });
+    serveDefaultOrders(world, NVDAX_MINT);
+    // The $500 request fetches its own comparison quote.
+    world.state.orders = [
+      { match: "amount=500000000", body: orderBody(NVDAX_MINT) },
+      ...world.state.orders,
+    ];
+    // The receipt flow stays educational: ok with the insufficient record.
+    const receipt = expectOk(await runReceiptFlow(world.deps, { asset: "NVDA", amountUsd: 500 }));
+    expect(receipt.preflight!.sufficient).toBe(false);
+    // required = 500 + $1 buffer = 501,000,000; actual 101,000,000.
+    expect(receipt.preflight!.shortfall!.usdcBase).toBe("400000000");
+    // The preview blocks on the same shortfall with the detail attached.
+    const result = await runPreviewFlow(world.deps, {
+      receiptId: receipt.receiptId,
+      taker: TAKER,
+      declaredRegion: null,
+    });
+    const blocked = expectBlocked(expectFound(result).response);
+    expect(blocked.reason).toBe("FUNDED_TAKER_INSUFFICIENT");
+    expect(blocked.detail.actualUsdc).toBe("101000000");
+    expect(blocked.detail.requiredUsdc).toBe("501000000");
   });
 
   it("gating policy with an unknown declared region answers REGION_DISABLED", async () => {
