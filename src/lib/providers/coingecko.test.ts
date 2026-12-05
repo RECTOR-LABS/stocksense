@@ -24,7 +24,11 @@ const ISSUER_DETAIL = {
   market_cap: 752085126.66,
   market_cap_change_24h: -79476493.5,
   volume_24h: 240421573.39,
-  image: { thumb: "https://fixture.test/thumb.png", small: "https://fixture.test/small.png", large: "https://fixture.test/large.png" },
+  image: {
+    thumb: "https://fixture.test/thumb.png",
+    small: "https://fixture.test/small.png",
+    large: "https://fixture.test/large.png",
+  },
   tokens: [
     {
       id: "alphabet-xstock",
@@ -64,7 +68,9 @@ function fixtureFetch(routes: Record<string, Route>): FetchStub {
     for (const [needle, route] of Object.entries(routes)) {
       if (!path.includes(needle)) continue;
       if (route.status !== undefined) {
-        return new Response(JSON.stringify(route.body ?? { error: "provider error" }), { status: route.status });
+        return new Response(JSON.stringify(route.body ?? { error: "provider error" }), {
+          status: route.status,
+        });
       }
       const body =
         route.body !== undefined
@@ -125,7 +131,9 @@ describe("createCoingeckoClient fixture parsing", () => {
     const issuers = await client.issuersList();
 
     expect(issuers.map((issuer) => issuer.id)).toContain("xstocks-ecosystem");
-    expect(issuers.find((issuer) => issuer.id === "ondo-markets")?.name).toBe("Ondo Global Markets");
+    expect(issuers.find((issuer) => issuer.id === "ondo-markets")?.name).toBe(
+      "Ondo Global Markets",
+    );
   });
 
   it("rwaById parses the rwa detail fixture", async () => {
@@ -137,7 +145,9 @@ describe("createCoingeckoClient fixture parsing", () => {
     expect(detail.id).toBe("nvda");
     expect(Object.keys(detail.tokens[0]?.platforms ?? {})).toContain("solana");
     expect(detail.tokens.map((token) => token.issuer_details.id)).toContain("xstocks-ecosystem");
-    expect(detail.tokens.find((token) => token.id === "nvda-ondo")?.issuer_details.id).toBe("ondo-markets");
+    expect(detail.tokens.find((token) => token.id === "nvda-ondo")?.issuer_details.id).toBe(
+      "ondo-markets",
+    );
     expect(calledUrls(fetchStub)[0]).toContain("/rwas/nvda?tokens=true&tokenized_market_data=true");
   });
 
@@ -226,7 +236,9 @@ describe("createCoingeckoClient fixture parsing", () => {
     expect(trades[1]?.attributes.is_anomalous).toBe(true);
     expect(typeof trades[0]?.attributes.volume_in_usd).toBe("string");
     expect(typeof trades[0]?.attributes.block_timestamp).toBe("string");
-    expect(calledUrls(fetchStub)[0]).toContain(`/onchain/networks/solana/pools/${POOL_AMM_KEY}/trades`);
+    expect(calledUrls(fetchStub)[0]).toContain(
+      `/onchain/networks/solana/pools/${POOL_AMM_KEY}/trades`,
+    );
   });
 
   it("tokenInfo parses the token info fixture", async () => {
@@ -239,7 +251,9 @@ describe("createCoingeckoClient fixture parsing", () => {
     expect(info.data.attributes.decimals).toBe(6);
     expect(info.data.attributes.gt_verified).toBe(true);
     expect(info.data.attributes.description.length).toBeGreaterThan(0);
-    expect(calledUrls(fetchStub)[0]).toContain(`/onchain/networks/solana/tokens/${NVDA_XSTOCKS_MINT}/info`);
+    expect(calledUrls(fetchStub)[0]).toContain(
+      `/onchain/networks/solana/tokens/${NVDA_XSTOCKS_MINT}/info`,
+    );
   });
 
   it("solPrice parses the simple price fixture into a number", async () => {
@@ -263,6 +277,17 @@ describe("createCoingeckoClient cache and budget", () => {
 
     expect(fetchStub).toHaveBeenCalledTimes(1);
     expect(again.map((item) => item.id)).toEqual(["nvda", "tsla", "pax-gold"]);
+    expect(client.budget().calls).toBe(1);
+  });
+
+  it("coalesces concurrent same-key calls into one upstream fetch", async () => {
+    const fetchStub = fixtureFetch(ALL_ROUTES);
+    const client = makeClient(fetchStub, { now: () => 0 });
+
+    const [first, second] = await Promise.all([client.rwasList(), client.rwasList()]);
+
+    expect(fetchStub).toHaveBeenCalledTimes(1);
+    expect(first).toEqual(second);
     expect(client.budget().calls).toBe(1);
   });
 
@@ -335,7 +360,9 @@ describe("createCoingeckoClient cache and budget", () => {
 describe("createCoingeckoClient transport failures", () => {
   it("throws ProviderUnavailableError after exactly 3 attempts on persistent 429", async () => {
     vi.useFakeTimers();
-    const fetchStub = fixtureFetch({ "/rwas/list": { status: 429, body: { error: "rate limited" } } });
+    const fetchStub = fixtureFetch({
+      "/rwas/list": { status: 429, body: { error: "rate limited" } },
+    });
     const client = makeClient(fetchStub);
 
     const pending = client.rwasList();
@@ -348,7 +375,10 @@ describe("createCoingeckoClient transport failures", () => {
     expect(fetchStub).toHaveBeenCalledTimes(3);
     await rejection;
 
-    const err = (await pending.then(() => null, (e) => e)) as ProviderUnavailableError;
+    const err = (await pending.then(
+      () => null,
+      (e) => e,
+    )) as ProviderUnavailableError;
     expect(err.status).toBe(429);
     expect(err.body).toContain("rate limited");
     expect(err.message).toContain("429");
@@ -361,7 +391,10 @@ describe("createCoingeckoClient transport failures", () => {
       const fetchStub = fixtureFetch({ "/rwas/list": { status, body: { error: "denied" } } });
       const client = makeClient(fetchStub);
 
-      const err = (await client.rwasList().then(() => null, (e) => e)) as ProviderUnavailableError;
+      const err = (await client.rwasList().then(
+        () => null,
+        (e) => e,
+      )) as ProviderUnavailableError;
 
       expect(err).toBeInstanceOf(ProviderUnavailableError);
       expect(err.status).toBe(status);

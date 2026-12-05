@@ -267,6 +267,7 @@ export function createCoingeckoClient(opts: CoingeckoClientOptions): CoingeckoCl
   const headers: Record<string, string> = { accept: "application/json" };
   if (opts.apiKey !== null) headers["x-cg-pro-api-key"] = opts.apiKey;
   let calls = 0;
+  const inflight = new Map<string, Promise<unknown>>();
 
   // Counts every upstream attempt — retries included — since each one spends
   // provider rate-limit budget (SPEC-BE §3.1).
@@ -279,17 +280,32 @@ export function createCoingeckoClient(opts: CoingeckoClientOptions): CoingeckoCl
     new ProviderUnavailableError(0, "missing", "coingecko api key is not configured");
 
   const fetchJson = async (path: string): Promise<unknown> => {
-    const res = await boundedBackoffFetch(`${CG_PRO_BASE}${path}`, { headers }, { fetchImpl: countedFetch });
+    const res = await boundedBackoffFetch(
+      `${CG_PRO_BASE}${path}`,
+      { headers },
+      { fetchImpl: countedFetch },
+    );
     return (await res.json()) as unknown;
   };
 
   const getJson = async (path: string, ttlMs: number): Promise<unknown> => {
     if (opts.apiKey === null) throw refuseWithoutKey();
-    const hit = cache?.get(path);
+    const hit = cache.get(path);
     if (hit && now() - hit.at < hit.ttlMs) return hit.body;
-    const body = await fetchJson(path);
-    cache?.set(path, { at: now(), ttlMs, body });
-    return body;
+    // Coalesce in-flight misses so concurrent same-key calls share one fetch —
+    // the §3.1 catalogue dedup must hold under Promise.all fan-out.
+    const pending = inflight.get(path);
+    if (pending) return pending;
+    const flight = fetchJson(path)
+      .then((body) => {
+        cache.set(path, { at: now(), ttlMs, body });
+        return body;
+      })
+      .finally(() => {
+        inflight.delete(path);
+      });
+    inflight.set(path, flight);
+    return flight;
   };
 
   const parseBody = async <T>(schema: z.ZodType<T>, path: string, ttlMs: number): Promise<T> => {
@@ -329,7 +345,11 @@ export function createCoingeckoClient(opts: CoingeckoClientOptions): CoingeckoCl
       return parsed.tickers;
     },
     solPrice: async () => {
-      const parsed = await parseBody(SolPriceSchema, "/simple/price?ids=solana&vs_currencies=usd", TTL.solPrice);
+      const parsed = await parseBody(
+        SolPriceSchema,
+        "/simple/price?ids=solana&vs_currencies=usd",
+        TTL.solPrice,
+      );
       return parsed.solana.usd;
     },
     tokensMulti: async (addresses) => {
