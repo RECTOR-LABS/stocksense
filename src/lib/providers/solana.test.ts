@@ -266,6 +266,28 @@ describe("getBlockHeight", () => {
   });
 });
 
+describe("getSolLamports", () => {
+  it("returns the owner's native SOL balance in lamports from getBalance", async () => {
+    const { calls, client } = clientFor({
+      getBalance: () => ({ context: { slot: 300123456 }, value: 500000000 }),
+    });
+
+    expect(await client.getSolLamports(FIXTURE_TAKER)).toBe(500000000);
+    expect(calls).toHaveLength(1);
+    expect(calls[0].method).toBe("getBalance");
+    // The read targets the owner's system account, not the ATA.
+    expect(calls[0].params[0]).toBe(FIXTURE_TAKER);
+  });
+
+  it("returns zero lamports for an empty account without erroring", async () => {
+    const { client } = clientFor({
+      getBalance: () => ({ context: { slot: 300123456 }, value: 0 }),
+    });
+
+    expect(await client.getSolLamports(FIXTURE_TAKER)).toBe(0);
+  });
+});
+
 describe("simulateUnsignedTx", () => {
   it("passes the exact contract options and maps a clean simulation", async () => {
     // A real serialized unsigned versioned transaction, so the spy sees the

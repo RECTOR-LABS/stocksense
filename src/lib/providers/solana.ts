@@ -1,7 +1,7 @@
 /**
  * Read-only Solana RPC client (SPEC-BE §5.8 mint-extension state for the
- * multiplier gate, §5.7 funded-taker USDC preflight balance, block height,
- * and unsigned-transaction simulation for the preview). No code path here
+ * multiplier gate, §5.7 funded-taker USDC and native-SOL preflight balances,
+ * block height, and unsigned-transaction simulation for the preview). No code path here
  * signs, broadcasts, or sends a transaction (no-signing invariant, SPEC-BE
  * §2.2): every method is a query, and `simulateUnsignedTx` runs with
  * `sigVerify: false` so no signature — and no signing material — is ever
@@ -70,6 +70,8 @@ export interface SimulationResult {
 export interface SolanaClient {
   getMintExtensions(mint: string): Promise<MintExtensionState>;
   getUsdcAtaBalance(owner: string): Promise<UsdcAtaBalance>;
+  /** The owner's native SOL balance in lamports (SPEC-BE §5.7 preflight actual). */
+  getSolLamports(owner: string): Promise<number>;
   getBlockHeight(): Promise<number>;
   simulateUnsignedTx(base64Tx: string): Promise<SimulationResult>;
 }
@@ -273,6 +275,12 @@ export function createSolanaClient(opts: SolanaClientOptions): SolanaClient {
       }
       const { uiAmount, baseUnits } = readUsdcTokenAmount(res.value);
       return { exists: true, uiAmount, baseUnits, rentLamportsNeeded: null };
+    },
+
+    async getSolLamports(owner) {
+      // The owner's system-account lamports — the preflight's actual SOL side
+      // (SPEC-BE §5.7). A read only; nothing here signs or spends.
+      return connection.getBalance(new PublicKey(owner));
     },
 
     async getBlockHeight() {
