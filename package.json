@@ -11,7 +11,8 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "gate:a": "tsx scripts/gate-a-route-coverage.ts",
-    "gate:b": "tsx scripts/gate-b-funded-smoke.ts"
+    "gate:b": "tsx scripts/gate-b-funded-smoke.ts",
+    "gate:c": "tsx scripts/gate-c-alpaca-semantics.ts"
   },
   "dependencies": {
     "@solana/spl-token": "0.4.15",

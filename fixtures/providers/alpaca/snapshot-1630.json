@@ -1,0 +1,166 @@
+{
+  "_capture": {
+    "note": "Sanitized /v2/stocks/NVDA/snapshot response shape (docs.alpaca.markets, verified 2026-12-05) captured at the 16:30 ET checkpoint on 2026-12-04, a regular session closing at 16:00 ET. Feed is pinned feed=iex: Alpaca's Basic plan serves IEX data, and the gate must observe what the free tier actually carries. The post-close trade at 16:29:58 ET (186.42) equals dailyBar.c, so the daily bar was extended with after-hours trades and must NOT be labeled a regular-session close. The iexQuotes array is the companion /v2/stocks/NVDA/quotes observation window (20:30Z-21:30Z = 15:30-16:30 ET, regular tail plus post-close); the live quotes endpoint returns { quotes, next_page_token } and the offline stub serves this array through that exact shape.",
+    "checkpoint": "1630",
+    "capturedAtUtc": "2026-12-04T21:30:00Z",
+    "capturedAtEt": "2026-12-04T16:30:00-05:00",
+    "sessionDateEt": "2026-12-04",
+    "sessionCloseEt": "16:00"
+  },
+  "expectedSemantics": {
+    "lastCloseSource": "dailyBar.c",
+    "lastCloseSemantics": "extended_hours_inclusive"
+  },
+  "symbol": "NVDA",
+  "latestTrade": {
+    "t": "2026-12-04T21:29:58.412345Z",
+    "x": "V",
+    "p": 186.42,
+    "s": 250,
+    "c": ["@", "F"],
+    "i": 64112,
+    "z": "C"
+  },
+  "latestQuote": {
+    "t": "2026-12-04T21:29:59.880112Z",
+    "ax": "V",
+    "ap": 186.4,
+    "as": 5,
+    "bx": "V",
+    "bp": 186.42,
+    "bs": 3,
+    "c": ["P"],
+    "z": "C"
+  },
+  "minuteBar": {
+    "t": "2026-12-04T21:29:00Z",
+    "o": 186.31,
+    "h": 186.45,
+    "l": 186.28,
+    "c": 186.42,
+    "v": 1987,
+    "n": 142,
+    "vw": 186.37
+  },
+  "dailyBar": {
+    "t": "2026-12-04T05:00:00Z",
+    "o": 185.02,
+    "h": 187.1,
+    "l": 184.66,
+    "c": 186.42,
+    "v": 41234567,
+    "n": 512304,
+    "vw": 186.01
+  },
+  "prevDailyBar": {
+    "t": "2026-12-03T05:00:00Z",
+    "o": 183.98,
+    "h": 185.51,
+    "l": 183.44,
+    "c": 185.08,
+    "v": 39876220,
+    "n": 480119,
+    "vw": 184.72
+  },
+  "iexQuotes": [
+    {
+      "t": "2026-12-04T20:30:04.112Z",
+      "ax": "V",
+      "ap": 186.21,
+      "as": 7,
+      "bx": "V",
+      "bp": 186.19,
+      "bs": 4,
+      "c": ["R"],
+      "z": "C"
+    },
+    {
+      "t": "2026-12-04T20:45:10.22Z",
+      "ax": "V",
+      "ap": 186.3,
+      "as": 6,
+      "bx": "V",
+      "bp": 186.28,
+      "bs": 5,
+      "c": ["R"],
+      "z": "C"
+    },
+    {
+      "t": "2026-12-04T20:52:31.98Z",
+      "ax": "V",
+      "ap": 186.36,
+      "as": 8,
+      "bx": "V",
+      "bp": 186.35,
+      "bs": 2,
+      "c": ["R"],
+      "z": "C"
+    },
+    {
+      "t": "2026-12-04T20:59:59.5Z",
+      "ax": "V",
+      "ap": 186.4,
+      "as": 4,
+      "bx": "V",
+      "bp": 186.39,
+      "bs": 6,
+      "c": ["R"],
+      "z": "C"
+    },
+    {
+      "t": "2026-12-04T21:00:00.15Z",
+      "ax": "V",
+      "ap": 186.4,
+      "as": 5,
+      "bx": "V",
+      "bp": 186.4,
+      "bs": 3,
+      "c": ["P"],
+      "z": "C"
+    },
+    {
+      "t": "2026-12-04T21:05:22.31Z",
+      "ax": "V",
+      "ap": 186.42,
+      "as": 5,
+      "bx": "V",
+      "bp": 186.41,
+      "bs": 4,
+      "c": ["P"],
+      "z": "C"
+    },
+    {
+      "t": "2026-12-04T21:15:40.05Z",
+      "ax": "V",
+      "ap": 186.43,
+      "as": 6,
+      "bx": "V",
+      "bp": 186.41,
+      "bs": 5,
+      "c": ["P"],
+      "z": "C"
+    },
+    {
+      "t": "2026-12-04T21:22:12.67Z",
+      "ax": "V",
+      "ap": 186.42,
+      "as": 4,
+      "bx": "V",
+      "bp": 186.42,
+      "bs": 3,
+      "c": ["P"],
+      "z": "C"
+    },
+    {
+      "t": "2026-12-04T21:29:59.88Z",
+      "ax": "V",
+      "ap": 186.4,
+      "as": 5,
+      "bx": "V",
+      "bp": 186.42,
+      "bs": 3,
+      "c": ["P"],
+      "z": "C"
+    }
+  ]
+}
