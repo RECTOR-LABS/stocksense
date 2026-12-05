@@ -7,12 +7,16 @@ import { describe, expect, it, vi } from "vitest";
 import type { Mock } from "vitest";
 
 import {
+  BarSchema,
+  ClockSchema,
   FROZEN_FIXTURE_NOW,
   GateRunAborted,
   JUDGE_SYMBOL,
   LIVE_CONFIG_TREE,
   LIVE_EVIDENCE_ROOT,
+  QuoteSchema,
   SUMMARY_PASS,
+  TradeSchema,
   checkSnapshotAvailability,
   checkpointWindow,
   isoFloorSecond,
@@ -63,6 +67,26 @@ function withOverride(
   impl.calls = calls;
   return impl;
 }
+
+describe("alpaca feed timestamp contract (live shapes observed 2026-12-05)", () => {
+  it("parses the live clock shape: nanosecond precision and numeric ET offsets", () => {
+    // Verbatim /v2/clock shape from the live paper-data endpoint.
+    const liveClock = {
+      timestamp: "2026-12-05T06:21:23.402022207-05:00",
+      is_open: false,
+      next_open: "2026-12-07T09:30:00-05:00",
+      next_close: "2026-12-07T16:00:00-05:00",
+    };
+    expect(ClockSchema.parse(liveClock)).toEqual(liveClock);
+  });
+
+  it("parses feed trade/quote/bar timestamps in the same live shape", () => {
+    const t = "2026-12-05T10:00:00.123456789-05:00";
+    expect(TradeSchema.parse({ t, x: "XNAS", p: 180.5, s: 10 }).t).toBe(t);
+    expect(QuoteSchema.parse({ t, ax: "XNAS", ap: 180.6, as: 10, bx: "XNAS", bp: 180.4, bs: 10 }).t).toBe(t);
+    expect(BarSchema.parse({ t, o: 180, h: 181, l: 179, c: 180.5, v: 100 }).t).toBe(t);
+  });
+});
 
 describe("committed fixtures — latest snapshot availability on Basic (feed=iex)", () => {
   it("1630 snapshot: fields present and dailyBar.c > 0", () => {

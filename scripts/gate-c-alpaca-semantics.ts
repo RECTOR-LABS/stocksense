@@ -92,7 +92,11 @@ export const FROZEN_FIXTURE_NOW: Record<CheckpointName, number> = {
 // ---------------------------------------------------------------------------
 
 const BarSchema = z.object({
-  t: z.iso.datetime(),
+  // Alpaca feed timestamps are RFC 3339 with a numeric ET offset and
+  // nanosecond precision ("2026-12-05T06:21:23.402022207-05:00", observed
+  // live during Task 9); the modeled fixtures were Z-suffixed, which hid the
+  // offset form offline. `offset: true` accepts both.
+  t: z.iso.datetime({ offset: true }),
   o: z.number(),
   h: z.number(),
   l: z.number(),
@@ -103,7 +107,7 @@ const BarSchema = z.object({
 });
 
 const TradeSchema = z.object({
-  t: z.iso.datetime(),
+  t: z.iso.datetime({ offset: true }),
   x: z.string(),
   p: z.number(),
   s: z.number().nonnegative(),
@@ -113,7 +117,7 @@ const TradeSchema = z.object({
 });
 
 const QuoteSchema = z.object({
-  t: z.iso.datetime(),
+  t: z.iso.datetime({ offset: true }),
   ax: z.string(),
   ap: z.number().nonnegative(),
   as: z.number().nonnegative(),
@@ -151,12 +155,14 @@ const CalendarRowSchema = z.object({
   session_close: z.string().optional(),
 });
 
-const ClockSchema = z.object({
-  timestamp: z.iso.datetime(),
+export const ClockSchema = z.object({
+  timestamp: z.iso.datetime({ offset: true }),
   is_open: z.boolean(),
-  next_open: z.iso.datetime(),
-  next_close: z.iso.datetime(),
+  next_open: z.iso.datetime({ offset: true }),
+  next_close: z.iso.datetime({ offset: true }),
 });
+
+export { BarSchema, QuoteSchema, TradeSchema };
 
 export type AlpacaBar = z.infer<typeof BarSchema>;
 export type AlpacaTrade = z.infer<typeof TradeSchema>;
@@ -247,7 +253,7 @@ const CheckpointResultSchema = z.object({
   dailyBarClose: z.number().nullable(),
   prevDailyBarClose: z.number().nullable(),
   latestTrade: z
-    .object({ timestampUtc: z.iso.datetime(), price: z.number() })
+    .object({ timestampUtc: z.iso.datetime({ offset: true }), price: z.number() })
     .nullable(),
   latestQuote: z
     .object({
@@ -255,15 +261,15 @@ const CheckpointResultSchema = z.object({
       ask: z.number(),
       bidNonZero: z.boolean(),
       askNonZero: z.boolean(),
-      timestampUtc: z.iso.datetime(),
+      timestampUtc: z.iso.datetime({ offset: true }),
     })
     .nullable(),
   iexQuoteObservation: z.object({
     windowStartUtc: z.iso.datetime(),
     windowEndUtc: z.iso.datetime(),
     quoteCount: z.number().nonnegative(),
-    firstQuoteUtc: z.iso.datetime().nullable(),
-    lastQuoteUtc: z.iso.datetime().nullable(),
+    firstQuoteUtc: z.iso.datetime({ offset: true }).nullable(),
+    lastQuoteUtc: z.iso.datetime({ offset: true }).nullable(),
     truncated: z.boolean(),
   }),
 });
