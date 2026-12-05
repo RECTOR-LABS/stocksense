@@ -375,6 +375,67 @@ describe("offline runs, evidence, and the reference-semantics merge", () => {
     }
   });
 
+  it("aborts when a live pre-open dailyBar makes prevDailyBar two sessions old", async () => {
+    const root = await tempRoot("gate-c-stale-");
+    // The advisory case: Alpaca's docs never pin prevDailyBar relative to the
+    // current session. If the feed keeps Friday's dailyBar live pre-open on
+    // Monday, prevDailyBar is Thursday — recording it as the previous regular
+    // close would silently go one session stale, so the gate must stop.
+    const fixture = readFixture<SnapshotFixture>("snapshot-premarket.json");
+    const staleReference = {
+      ...fixture,
+      dailyBar: {
+        t: "2026-12-04T05:00:00Z",
+        o: 185.02,
+        h: 187.1,
+        l: 184.66,
+        c: 186.2,
+        v: 41105000,
+        n: 509880,
+        vw: 185.99,
+      },
+      prevDailyBar: {
+        t: "2026-12-03T05:00:00Z",
+        o: 183.98,
+        h: 185.51,
+        l: 183.44,
+        c: 185.08,
+        v: 39876220,
+        n: 480119,
+        vw: 184.72,
+      },
+    };
+    const staleBody = JSON.stringify(staleReference);
+    const fetchImpl = withOverride((url) => {
+      if (url.includes("/snapshot")) {
+        return {
+          ok: true,
+          status: 200,
+          text: async () => staleBody,
+          json: async () => JSON.parse(staleBody),
+        } as unknown as Response;
+      }
+      return undefined;
+    }, offlineGateCFetch("pre_market"));
+    try {
+      const result = await runGateC({
+        checkpoint: "pre_market",
+        offlineFixtures: true,
+        evidenceRoot: root,
+        fetchImpl,
+        ...FAST,
+      });
+      expect(result.pass).toBe(false);
+      expect(result.resolution).toContain("ambiguous reference session");
+      expect(result.resolution).toContain("2026-12-03");
+      expect(result.resolution).toContain("2026-12-04");
+      // The committed-config shape is never written from a stale run.
+      expect(existsSync(result.configPath!)).toBe(false);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
   it("refuses offline evidence inside the live evidence tree", async () => {
     await expect(
       runGateC({

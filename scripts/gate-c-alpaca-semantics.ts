@@ -914,6 +914,25 @@ export async function runGateC(opts: RunGateCOptions): Promise<GateCResult> {
         ? snapshot.prevDailyBar
         : (snapshot.dailyBar ?? snapshot.prevDailyBar);
     const sessionDateEt = etWall(Date.parse(referenceBar?.t ?? new Date(nowMs).toISOString())).date;
+    // Session-currency guard (Task 9: ambiguous semantics ⇒ stop). Alpaca's
+    // docs do not pin prevDailyBar relative to the current session, so the
+    // reference bar is checked against the session the checkpoint means to
+    // reference: today at 16:30, the last trading day before today pre-open.
+    // A feed that keeps yesterday's dailyBar live past the open would make
+    // prevDailyBar two sessions old — a stale close must stop the gate, not
+    // pass labeled as the fresh reference.
+    const expectedSessionDateEt =
+      checkpoint === "1630"
+        ? wall.date
+        : calendar
+            .filter((row) => row.date < wall.date)
+            .map((row) => row.date)
+            .at(-1);
+    if (expectedSessionDateEt === undefined || sessionDateEt !== expectedSessionDateEt) {
+      abort(
+        `ambiguous reference session — the ${checkpoint} reference bar is dated ${sessionDateEt} ET, expected ${expectedSessionDateEt ?? "the previous trading day"} per the calendar; stop instead of recording a stale close`,
+      );
+    }
     const sessionRow = sessionBoundaryFor(sessionDateEt, calendar);
     const closeBoundaryEt = sessionRow ? normalizeHm(sessionRow.close) : DEFAULT_CLOSE_ET;
     if (!sessionRow) {
