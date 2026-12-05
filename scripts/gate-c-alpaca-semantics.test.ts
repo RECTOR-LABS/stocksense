@@ -636,6 +636,98 @@ describe("offline fetch and quote-window behavior", () => {
       await rm(root, { recursive: true, force: true });
     }
   });
+
+  it("follows the trades next_page_token chain to the window's last trade", async () => {
+    const root = await tempRoot("gate-c-trades-pages-");
+    const fixture = readFixture<SnapshotFixture>("snapshot-premarket.json");
+    const prevClose = fixture.prevDailyBar!.c;
+    // Pages of two trades ascending; the regular window's LAST trade (the
+    // one equal to prevDailyBar.c) only appears on page two of its chain.
+    const allTrades = [
+      { t: "2026-12-04T14:31:02Z", x: "V", p: 185.9, s: 100, z: "C" },
+      { t: "2026-12-04T17:45:10Z", x: "V", p: 186.05, s: 250, z: "C" },
+      { t: "2026-12-04T20:59:59Z", x: "V", p: prevClose, s: 180, z: "C" },
+      { t: "2026-12-04T21:00:00.400Z", x: "V", p: 186.21, s: 90, z: "C" },
+      { t: "2026-12-04T21:30:00Z", x: "V", p: 186.31, s: 90, z: "C" },
+      { t: "2026-12-05T00:45:12Z", x: "V", p: 186.33, s: 40, z: "C" },
+    ];
+    const fallback = offlineGateCFetch("pre_market");
+    const fetchImpl = withOverride((url) => {
+      if (url.includes("/trades")) {
+        const parsed = new URL(url);
+        const start = Date.parse(parsed.searchParams.get("start") ?? "");
+        const end = Date.parse(parsed.searchParams.get("end") ?? "");
+        const windowed = allTrades.filter((trade) => {
+          const t = Date.parse(trade.t);
+          return (!Number.isNaN(start) && t >= start) && (!Number.isNaN(end) && t <= end);
+        });
+        const offset = Number(parsed.searchParams.get("page_token") ?? "0");
+        const slice = windowed.slice(offset, offset + 2);
+        const next = offset + 2 < windowed.length ? String(offset + 2) : null;
+        const body = JSON.stringify({ trades: slice, next_page_token: next });
+        return {
+          ok: true,
+          status: 200,
+          text: async () => body,
+          json: async () => JSON.parse(body),
+        } as unknown as Response;
+      }
+      return undefined;
+    }, fallback);
+    try {
+      const result = await runGateC({
+        checkpoint: "pre_market",
+        offlineFixtures: true,
+        evidenceRoot: root,
+        fetchImpl,
+        ...FAST,
+      });
+      expect(result.pass).toBe(true);
+      const config = JSON.parse(await readFile(result.configPath!, "utf8")) as {
+        checkpoints: { pre_market?: { lastCloseSemantics: string; lastCloseValue: number } };
+      };
+      expect(config.checkpoints.pre_market?.lastCloseSemantics).toBe("previous_regular_close");
+      expect(config.checkpoints.pre_market?.lastCloseValue).toBe(prevClose);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("aborts ambiguous when a previous-session trade window truncates at the page cap", async () => {
+    const root = await tempRoot("gate-c-trades-trunc-");
+    const fallback = offlineGateCFetch("pre_market");
+    const fetchImpl = withOverride((url) => {
+      if (url.includes("/trades")) {
+        const body = JSON.stringify({
+          trades: [{ t: "2026-12-04T14:31:02Z", x: "V", p: 185.9, s: 100, z: "C" }],
+          next_page_token: "more",
+        });
+        return {
+          ok: true,
+          status: 200,
+          text: async () => body,
+          json: async () => JSON.parse(body),
+        } as unknown as Response;
+      }
+      return undefined;
+    }, fallback);
+    try {
+      const result = await runGateC({
+        checkpoint: "pre_market",
+        offlineFixtures: true,
+        evidenceRoot: root,
+        fetchImpl,
+        ...FAST,
+      });
+      expect(result.pass).toBe(false);
+      expect(result.resolution).toContain("ambiguous semantics");
+      expect(result.resolution).toContain("truncated");
+      expect(result.resolution).toContain("trade window");
+      expect(existsSync(result.configPath!)).toBe(false);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
 });
 
 describe("transport failures", () => {

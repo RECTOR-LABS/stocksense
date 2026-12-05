@@ -51,6 +51,8 @@ const DATA_FEED = "iex";
 const QUOTE_WINDOW_MS = 60 * 60 * 1000;
 const QUOTE_PAGE_LIMIT = 10000;
 const MAX_QUOTE_PAGES = 4;
+/** Trade-window pagination cap; a run that hits it aborts ambiguous. */
+const MAX_TRADE_PAGES = 20;
 /** Calendar fetch window around the run date (trading days only). */
 const CALENDAR_DAYS_BACK = 21;
 const CALENDAR_DAYS_FORWARD = 14;
@@ -602,13 +604,19 @@ export function offlineGateCFetch(checkpoint: CheckpointName): typeof fetch {
       const fixture = readFixtureJson("trades-premarket.json") as { trades?: AlpacaTrade[] };
       const start = Date.parse(parsed.searchParams.get("start") ?? "");
       const end = Date.parse(parsed.searchParams.get("end") ?? "");
-      const trades = (fixture.trades ?? []).filter((trade) => {
+      const windowed = (fixture.trades ?? []).filter((trade) => {
         const t = Date.parse(trade.t);
         if (!Number.isNaN(start) && t < start) return false;
         if (!Number.isNaN(end) && t > end) return false;
         return true;
       });
-      return stubResponse(200, JSON.stringify({ trades, next_page_token: null }));
+      // Live-shape pagination: honor limit/page_token so multi-page chains
+      // behave exactly as against the real endpoint.
+      const limit = Number(parsed.searchParams.get("limit") ?? String(QUOTE_PAGE_LIMIT));
+      const offset = Number(parsed.searchParams.get("page_token") ?? "0");
+      const slice = windowed.slice(offset, offset + limit);
+      const next = offset + limit < windowed.length ? String(offset + limit) : null;
+      return stubResponse(200, JSON.stringify({ trades: slice, next_page_token: next }));
     }
     if (parsed.pathname === "/v2/calendar") {
       return serveFixtureFile("calendar.json");
@@ -727,24 +735,53 @@ async function fetchQuotePages(
 }
 
 /**
- * The last IEX trade in a UTC window (`GET /v2/stocks/{symbol}/trades`,
- * feed=iex), or null when the window carried no trades. The PRE_MARKET
- * semantics determination reads exactly one trade per window, so a single
- * page at the cap suffices.
+ * All IEX trades in a UTC window (`GET /v2/stocks/{symbol}/trades`,
+ * feed=iex), following `next_page_token` to exhaustion. Alpaca paginates
+ * ascending from `start`, so a single page would leave the window's LAST
+ * trade unobserved whenever the tape exceeds one page — the same
+ * earliest-pages trap the quote window guards against. A run that hits the
+ * page cap reports `truncated` and the gate aborts rather than compare
+ * `prevDailyBar.c` against a mid-window trade.
  */
-async function fetchLastTradeInWindow(
+async function fetchTradesInWindow(
   creds: AlpacaCredentials,
   windowStartMs: number,
   windowEndMs: number,
   backoff?: BackoffOptions,
-): Promise<AlpacaTrade | null> {
-  const url = new URL(`${DATA_HOST}/v2/stocks/${JUDGE_SYMBOL}/trades`);
-  url.searchParams.set("start", isoFloorSecond(windowStartMs));
-  url.searchParams.set("end", isoFloorSecond(windowEndMs));
-  url.searchParams.set("feed", DATA_FEED);
-  url.searchParams.set("limit", String(QUOTE_PAGE_LIMIT));
-  const reply = TradesResponseSchema.parse(await fetchAlpacaJson(url, creds, "trades", backoff));
-  const sorted = [...reply.trades].sort((a, b) => Date.parse(a.t) - Date.parse(b.t));
+): Promise<{ trades: AlpacaTrade[]; truncated: boolean }> {
+  const trades: AlpacaTrade[] = [];
+  let pageToken: string | undefined;
+  let pages = 0;
+  let truncated = false;
+  for (;;) {
+    const url = new URL(`${DATA_HOST}/v2/stocks/${JUDGE_SYMBOL}/trades`);
+    url.searchParams.set("start", isoFloorSecond(windowStartMs));
+    url.searchParams.set("end", isoFloorSecond(windowEndMs));
+    url.searchParams.set("feed", DATA_FEED);
+    url.searchParams.set("limit", String(QUOTE_PAGE_LIMIT));
+    if (pageToken !== undefined) url.searchParams.set("page_token", pageToken);
+    const reply = TradesResponseSchema.parse(
+      await fetchAlpacaJson(url, creds, "trades", backoff),
+    );
+    trades.push(...reply.trades);
+    pageToken = reply.next_page_token ?? undefined;
+    pages += 1;
+    if (pageToken === undefined) break;
+    if (pages >= MAX_TRADE_PAGES) {
+      truncated = true;
+      break;
+    }
+  }
+  return { trades, truncated };
+}
+
+/** The last trade whose etWall time satisfies the predicate, or null. */
+function lastTradeMatching(
+  trades: AlpacaTrade[],
+  keep: (timeEt: string) => boolean,
+): AlpacaTrade | null {
+  const matching = trades.filter((trade) => keep(etWall(Date.parse(trade.t)).time));
+  const sorted = matching.sort((a, b) => Date.parse(a.t) - Date.parse(b.t));
   return sorted.at(-1) ?? null;
 }
 
@@ -1134,9 +1171,20 @@ export async function runGateC(opts: RunGateCOptions): Promise<GateCResult> {
       const regularStartMs = etWallToUtcMs(sessionDateEt, normalizeHm(sessionRow.open));
       const regularEndMs = etWallToUtcMs(sessionDateEt, closeBoundaryEt);
       const extendedEndMs = etWallToUtcMs(sessionDateEt, EXTENDED_CLOSE_ET);
+      const regularWindow = await fetchTradesInWindow(creds, regularStartMs, regularEndMs, opts.backoff);
+      const extendedWindow = await fetchTradesInWindow(creds, regularEndMs, extendedEndMs, opts.backoff);
+      if (regularWindow.truncated || extendedWindow.truncated) {
+        abort(
+          `ambiguous semantics — the previous session's ${regularWindow.truncated ? "regular-hours" : "extended-hours"} trade window truncated at the ${MAX_TRADE_PAGES}-page cap; pagination keeps the earliest pages only, so the window's last trade is unobserved and the reference semantics cannot be determined — stop instead of comparing prevDailyBar.c against a mid-window trade`,
+        );
+      }
+      // Boundary-second alignment with the 1630 rule: the UTC end bound is
+      // second-truncated, so a 16:00:00.xxx closing print would fall into the
+      // extended fetch; classify each trade by its etWall second exactly as
+      // selectLastClose does.
       prevSessionTrades = {
-        regular: await fetchLastTradeInWindow(creds, regularStartMs, regularEndMs, opts.backoff),
-        extended: await fetchLastTradeInWindow(creds, regularEndMs, extendedEndMs, opts.backoff),
+        regular: lastTradeMatching(regularWindow.trades, (time) => time <= closeBoundaryEt),
+        extended: lastTradeMatching(extendedWindow.trades, (time) => time > closeBoundaryEt),
       };
       if (prevSessionTrades.regular) {
         availability.notes.push(
