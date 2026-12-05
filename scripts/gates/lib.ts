@@ -5,18 +5,14 @@ const BASE58_KEY_RE = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const REDACTED = "[REDACTED]";
 const DEFAULT_EVIDENCE_DIR = join("evidence", "day-1");
 
-/** Error thrown by {@link boundedBackoffFetch} once an HTTP failure survives the retry cap. */
-export class GateHttpError extends Error {
-  readonly status: number;
-  readonly body: string;
-
-  constructor(status: number, body: string) {
-    super(`HTTP ${status}`);
-    this.name = "GateHttpError";
-    this.status = status;
-    this.body = body;
-  }
-}
+// The bounded-backoff transport is owned by product code in
+// `src/lib/providers/http.ts`; the gate lib re-exports it under its
+// historical `GateHttpError` name so existing gate scripts and tests hold.
+export {
+  boundedBackoffFetch,
+  ProviderUnavailableError as GateHttpError,
+  type BackoffOptions,
+} from "../../src/lib/providers/http";
 
 export interface WriteEvidenceOptions {
   /** Directory to write into; defaults to `evidence/day-1` relative to the process CWD. */
@@ -34,51 +30,6 @@ export async function writeEvidence(
   await mkdir(dirname(path), { recursive: true });
   await writeFile(path, `${JSON.stringify(data, null, 2)}\n`, "utf8");
   return path;
-}
-
-export interface BackoffOptions {
-  /** Total attempts (first call included); default 3. */
-  attempts?: number;
-  /** Base delay in ms; attempt n sleeps `baseMs * 2^(n-1)`; default 2000. */
-  baseMs?: number;
-}
-
-/**
- * Fetch with exponential backoff. Retries 429, 5xx, and network errors up to
- * `attempts` total calls; throws {@link GateHttpError} (carrying the final
- * `status` and response `body`) when a retryable failure survives the cap.
- * Non-retryable 4xx fail immediately with the same error shape.
- */
-export async function boundedBackoffFetch(
-  url: string | URL,
-  init?: RequestInit,
-  opts: BackoffOptions = {},
-): Promise<Response> {
-  const attempts = opts.attempts ?? 3;
-  const baseMs = opts.baseMs ?? 2000;
-  let lastError: unknown;
-
-  for (let attempt = 1; attempt <= attempts; attempt += 1) {
-    let res: Response | undefined;
-    try {
-      res = await fetch(url, init);
-    } catch (err) {
-      lastError = err;
-    }
-    if (res?.ok) return res;
-    if (res) {
-      const body = await res.text();
-      const retryable = res.status === 429 || res.status >= 500;
-      if (!retryable) throw new GateHttpError(res.status, body);
-      lastError = new GateHttpError(res.status, body);
-    }
-    if (attempt === attempts) break;
-    const { promise, resolve } = Promise.withResolvers<void>();
-    setTimeout(resolve, baseMs * 2 ** (attempt - 1));
-    await promise;
-  }
-
-  throw lastError instanceof Error ? lastError : new Error(String(lastError));
 }
 
 /**

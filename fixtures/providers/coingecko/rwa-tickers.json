@@ -1,0 +1,54 @@
+{
+  "name": "NVIDIA Tokenized Asset",
+  "tickers": [
+    {
+      "base": "FxtureNVDaXMintFxtureNVDaXMint11111",
+      "target": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "market": {
+        "name": "Raydium CLMM",
+        "identifier": "raydium-clmm",
+        "has_trading_incentive": false,
+        "logo": "https://coin-images.coingecko.com/markets/images/fixture/raydium.png"
+      },
+      "last": 102.15,
+      "volume": 1394.52,
+      "converted_last": { "btc": 0.0012, "eth": 0.0245, "usd": 102.15 },
+      "converted_volume": { "btc": 16.8, "eth": 342.7, "usd": 1424210.0 },
+      "bid_ask_spread_percentage": 0.021,
+      "timestamp": "2026-12-05T11:44:40+00:00",
+      "last_traded_at": "2026-12-05T11:44:40+00:00",
+      "last_fetch_at": "2026-12-05T11:44:52+00:00",
+      "is_anomaly": false,
+      "is_stale": false,
+      "trade_url": null,
+      "token_info_url": null,
+      "coin_id": "nvda-xstocks",
+      "target_coin_id": "usd-coin",
+      "coin_mcap_usd": 5060000.0
+    },
+    {
+      "base": "NVDAX",
+      "target": "USD",
+      "market": {
+        "name": "Fixture CEX",
+        "identifier": "fixture-cex",
+        "has_trading_incentive": false,
+        "logo": "https://coin-images.coingecko.com/markets/images/fixture/cex.png"
+      },
+      "last": 102.1,
+      "volume": 21400.0,
+      "converted_last": { "btc": 0.0012, "eth": 0.0244, "usd": 102.1 },
+      "converted_volume": { "btc": 0.25, "eth": 5.2, "usd": 2184940.0 },
+      "bid_ask_spread_percentage": 0.008,
+      "timestamp": "2026-12-05T11:44:51+00:00",
+      "last_traded_at": "2026-12-05T11:44:51+00:00",
+      "last_fetch_at": "2026-12-05T11:44:52+00:00",
+      "is_anomaly": false,
+      "is_stale": false,
+      "trade_url": "https://fixture.exchange/trade/NVDAX_USD",
+      "token_info_url": null,
+      "coin_id": "nvda-xstocks",
+      "coin_mcap_usd": 5060000.0
+    }
+  ]
+}

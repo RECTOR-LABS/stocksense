@@ -1,0 +1,36 @@
+[
+  {
+    "id": "nvda",
+    "symbol": "nvda",
+    "name": "NVIDIA Tokenized Asset",
+    "asset_type": "stock",
+    "image": "https://coin-images.coingecko.com/coins/images/fixture/large/nvda.png",
+    "tokenized_market_data": {
+      "current_price": 101.2,
+      "market_cap": 5060000.0,
+      "total_volume": 412350.5,
+      "high_24h": 102.4,
+      "low_24h": 100.05,
+      "price_change_24h": 0.86,
+      "price_change_percentage_24h": 0.85,
+      "last_updated": "2026-12-05T11:45:00Z"
+    }
+  },
+  {
+    "id": "tsla",
+    "symbol": "tsla",
+    "name": "Tesla Tokenized Asset",
+    "asset_type": "stock",
+    "image": "https://coin-images.coingecko.com/coins/images/fixture/large/tsla.png",
+    "tokenized_market_data": {
+      "current_price": 418.6,
+      "market_cap": 41860000.0,
+      "total_volume": 988120.25,
+      "high_24h": 420.15,
+      "low_24h": 415.7,
+      "price_change_24h": -1.2,
+      "price_change_percentage_24h": -0.29,
+      "last_updated": "2026-12-05T11:45:00Z"
+    }
+  }
+]
