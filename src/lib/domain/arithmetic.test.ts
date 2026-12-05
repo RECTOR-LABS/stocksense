@@ -49,6 +49,10 @@ describe("units conversion (SPEC-BE §5.2)", () => {
 
   it("throws on non-decimal amounts and non-positive m — never a best-effort number", () => {
     expect(() => toDisplayToken("abc", NVDAX)).toThrow(TypeError);
+    expect(() => pricePerDisplay({ value: "abc", priceBasis: "display" }, NVDAX)).toThrow(
+      TypeError,
+    );
+    expect(() => pricePerDisplay({ value: "", priceBasis: "display" }, NVDAX)).toThrow(TypeError);
     expect(() => toDisplayToken("1", { m: "0", decimals: 6 })).toThrow(RangeError);
     expect(() => toRawFromDisplay("", NVDAX)).toThrow(TypeError);
   });

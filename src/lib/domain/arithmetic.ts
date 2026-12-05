@@ -191,15 +191,18 @@ export function toRawFromDisplay(displayToken: string, units: Units): string {
 
 /**
  * P_display = P_raw / m (SPEC-BE §5.2). A price already carrying
- * `priceBasis: "display"` passes through unchanged — the provider scaled it
- * and it is never divided again.
+ * `priceBasis: "display"` is validated as a decimal, then passes through
+ * unchanged — the provider scaled it and it is never divided again.
  */
 export function pricePerDisplay(rawPrice: string | BasedPrice, units: Units): string {
   const m = parseUnits(units);
   if (typeof rawPrice === "string") {
     return decToString(normalize(decDiv(parseDecimal(rawPrice, "rawPrice"), m, DIVISION_SCALE)));
   }
-  if (rawPrice.priceBasis === "display") return rawPrice.value;
+  if (rawPrice.priceBasis === "display") {
+    parseDecimal(rawPrice.value, "rawPrice.value");
+    return rawPrice.value;
+  }
   return decToString(
     normalize(decDiv(parseDecimal(rawPrice.value, "rawPrice.value"), m, DIVISION_SCALE)),
   );
