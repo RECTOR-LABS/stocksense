@@ -1,0 +1,56 @@
+{
+  "symbol": "TSLA",
+  "xstocksSymbol": "TSLAx",
+  "capturedAt": "2026-12-05T18:39:34.250Z",
+  "baseUrl": "https://api.xstocks.fi/api/v2",
+  "baseUrlConfirmation": "docs.xstocks.fi/apis/openapi production server entry (confirmed live during Task 9, 2026-12-05); the plan's api.xstocks.com placeholder does not resolve",
+  "multiplier": {
+    "httpStatus": 200,
+    "raw": {
+      "currentMultiplier": 1,
+      "newMultiplier": 0,
+      "activationDateTime": 0,
+      "reason": null
+    },
+    "parsed": {
+      "currentMultiplier": 1,
+      "newMultiplier": null,
+      "activationDateTime": null,
+      "reason": null
+    }
+  },
+  "multiplierHistory": {
+    "httpStatus": 200,
+    "page": {
+      "currentPage": 0,
+      "hasNextPage": false
+    },
+    "nodes": []
+  },
+  "status": {
+    "httpStatus": 200,
+    "raw": {
+      "symbol": "TSLAx",
+      "isMarketTradingHalted": false,
+      "isAtomicTradingHalted": false,
+      "allowedOperations": [
+        "Issuance",
+        "Redemption",
+        "Bridge"
+      ]
+    }
+  },
+  "contractProbes": {
+    "lowercaseNetwork": {
+      "httpStatus": 400,
+      "rejected": true
+    },
+    "statusWithNetworkParam": {
+      "httpStatus": 200,
+      "note": "server ignores unknown query params; the client never sends network on status (SS-20, pinned by Task 17 request-spy tests)"
+    }
+  },
+  "notes": [
+    "captured live under the SS-20 contract; API zeros for absent pending multiplier data are normalized to null in `parsed` (raw values preserved)"
+  ]
+}
