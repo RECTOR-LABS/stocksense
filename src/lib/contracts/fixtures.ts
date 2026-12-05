@@ -22,13 +22,24 @@ export const NVDAX_MINT = "NVDAxSyntheticMint1111111111111111111111111";
 export const USDC_MINT = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wGgUqNg9m8vBx";
 export const POOL_AMM_KEY = "9HzJyX1bqnGX9fR8yKPqFBZFhkSpYR8ayLWYv3D9Xyro";
 
+/**
+ * Runtime-shaped pools verification record (re-derived 2026-12-06 per the
+ * Task-21 carry: literals follow route-gate.ts — provider "coingecko",
+ * sha256-prefixed response hash, hop identifiers {ammKey, inputMint,
+ * outputMint, dex}).
+ */
 export const POOLS_VERIFICATION: VerificationRecord = {
-  provider: "geckoterminal",
+  provider: "coingecko",
   endpoint:
     "onchain/networks/solana/pools/9HzJyX1bqnGX9fR8yKPqFBZFhkSpYR8ayLWYv3D9Xyro?include=base_token,quote_token,dex&include_composition=true",
   state: "verified",
-  identifiers: { ammKey: POOL_AMM_KEY, mint: NVDAX_MINT },
-  responseHash: "resp:5f1a2b3c4d5e6f70819a2b3c4d5e6f70",
+  identifiers: {
+    ammKey: POOL_AMM_KEY,
+    inputMint: USDC_MINT,
+    outputMint: NVDAX_MINT,
+    dex: "meteora-dlmm",
+  },
+  responseHash: "sha256:5f1a2b3c4d5e6f70819a2b3c4d5e6f70819a2b3c4d5e6f70819a2b3c4d5e6f70",
   formulaVersion: "route-gate@1",
   observedAt: "2026-12-02T15:30:09Z",
   fetchedAt: "2026-12-02T15:30:09Z",
@@ -37,7 +48,7 @@ export const POOLS_VERIFICATION: VerificationRecord = {
 export const FIXTURE_OK_NVDA: Receipt = {
   status: "ok",
   receiptId: "rcpt_01JDY0000000000000000000000",
-  contentHash: "sha256:1f2e3d4c5b6a79880706f5e4d3c2b1a0",
+  contentHash: "sha256:1f2e3d4c5b6a79880706f5e4d3c2b1a09f8e7d6c5b4a39281706f5e4d3c2b1a0",
   variant: {
     underlying: { symbol: "NVDA", rwaId: "rwa-nvda" },
     issuer: { id: "xstocks", name: "xStocks" },
@@ -66,7 +77,7 @@ export const FIXTURE_OK_NVDA: Receipt = {
       formulaVersion: "quote-price@1",
     },
     routers: ["meteora-dlmm", "raydium-clmm"],
-    routerSetHash: "rs:4f1c9e2b8d7035a1c2e4f6a8b0d2c4e6",
+    routerSetHash: "sha256:4f1c9e2b8d7035a1c2e4f6a8b0d2c4e6f1a2b3c4d5e6f70819a2b3c4d5e6f70ab",
     routePlan: [
       {
         swapInfo: {
@@ -217,7 +228,7 @@ export const FIXTURE_OK_NVDA: Receipt = {
         endpoint: "onchain/networks/solana/tokens/" + NVDAX_MINT,
         state: "verified",
         identifiers: { mint: NVDAX_MINT, rwaId: "rwa-nvda" },
-        responseHash: "resp:0a1b2c3d4e5f60718293a4b5c6d7e8f9",
+        responseHash: "sha256:0a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f9",
         formulaVersion: "identity@1",
         observedAt: "2026-12-02T15:30:07Z",
         fetchedAt: "2026-12-02T15:30:07Z",
@@ -269,7 +280,7 @@ export const FIXTURE_OK_NVDA: Receipt = {
         endpoint: "public/system/status/NVDAx",
         state: "verified",
         identifiers: { symbol: "NVDAx" },
-        responseHash: "resp:aa11bb22cc33dd44ee55ff6677889900",
+        responseHash: "sha256:aa11bb22cc33dd44ee55ff6677889900aa11bb22cc33dd44ee55ff6677889900",
         formulaVersion: "multiplier-gate@1",
         observedAt: "2026-12-02T15:30:08Z",
         fetchedAt: "2026-12-02T15:30:08Z",
@@ -279,15 +290,15 @@ export const FIXTURE_OK_NVDA: Receipt = {
         endpoint: "getAccountInfo(mint, jsonParsed)",
         state: "verified",
         identifiers: { mint: NVDAX_MINT, slot: "315000123" },
-        responseHash: "resp:ff00ee11dd22cc33bb44aa5566778899",
+        responseHash: "sha256:ff00ee11dd22cc33bb44aa5566778899ff00ee11dd22cc33bb44aa5566778899",
         formulaVersion: "multiplier-gate@1",
         observedAt: "2026-12-02T15:30:10Z",
         fetchedAt: "2026-12-02T15:30:10Z",
       },
     ],
     hashes: {
-      api: "hash:1122334455667788",
-      onchain: "hash:8877665544332211",
+      api: "sha256:1122334455667788112233445566778811223344556677881122334455667788",
+      onchain: "sha256:8877665544332211887766554433221188776655443322118877665544332211",
     },
   },
   preflight: null,
