@@ -103,7 +103,12 @@ describe("evaluateOnchainGate", () => {
         extensions: extensions({ transferHookProgramId: HOOK_PROGRAM_ID }),
         simulation: {
           ok: false,
-          err: `Simulation failed: TransferHook invoked program ${HOOK_PROGRAM_ID}: custom program error 0x1`,
+          logs: [
+            `Program ${HOOK_PROGRAM_ID} invoke [1]`,
+            "Program log: transfer rejected by hook",
+            `Program ${HOOK_PROGRAM_ID} failed: custom program error 0x1`,
+          ],
+          err: { InstructionError: [0, { Custom: 1 }] },
         },
       }),
     );
@@ -127,17 +132,45 @@ describe("evaluateOnchainGate", () => {
     const result = evaluateOnchainGate(
       input({
         extensions: extensions({ transferHookProgramId: HOOK_PROGRAM_ID }),
-        simulation: { ok: true, err: null },
+        simulation: { ok: true, logs: ["Program log: settle"], err: null },
       }),
     );
     expect(result.blocked).toBeNull();
   });
 
-  it("simulation failure not attributable to the hook does not block", () => {
+  it("simulation failure with the hook absent from the logs does not block", () => {
     const result = evaluateOnchainGate(
       input({
         extensions: extensions({ transferHookProgramId: HOOK_PROGRAM_ID }),
-        simulation: { ok: false, err: "Simulation failed: insufficient lamports for rent" },
+        simulation: {
+          ok: false,
+          logs: [
+            "Program 11111111111111111111111111111111 invoke [1]",
+            "Program 11111111111111111111111111111111 failed: insufficient lamports for rent",
+          ],
+          err: { InstructionError: [1, { Custom: 1 }] },
+        },
+      }),
+    );
+    expect(result.blocked).toBeNull();
+  });
+
+  it("simulation failure after a successful hook invocation does not block", () => {
+    // The hook ran and succeeded; a later instruction failed — the failure is
+    // not attributable to the hook.
+    const result = evaluateOnchainGate(
+      input({
+        extensions: extensions({ transferHookProgramId: HOOK_PROGRAM_ID }),
+        simulation: {
+          ok: false,
+          logs: [
+            `Program ${HOOK_PROGRAM_ID} invoke [1]`,
+            `Program ${HOOK_PROGRAM_ID} success`,
+            "Program 11111111111111111111111111111111 invoke [2]",
+            "Program 11111111111111111111111111111111 failed: account closed",
+          ],
+          err: { InstructionError: [2, { Custom: 1 }] },
+        },
       }),
     );
     expect(result.blocked).toBeNull();
@@ -147,7 +180,11 @@ describe("evaluateOnchainGate", () => {
     const result = evaluateOnchainGate(
       input({
         extensions: extensions({ paused: true, transferHookProgramId: HOOK_PROGRAM_ID }),
-        simulation: { ok: false, err: `TransferHook ${HOOK_PROGRAM_ID} rejected the transfer` },
+        simulation: {
+          ok: false,
+          logs: [`Program ${HOOK_PROGRAM_ID} failed: custom program error 0x1`],
+          err: { InstructionError: [0, { Custom: 1 }] },
+        },
       }),
     );
     expect(result.blocked?.reason).toBe("ONCHAIN_PAUSED");

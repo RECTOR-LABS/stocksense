@@ -42,25 +42,18 @@ export interface OnchainGateInput {
   pausedObservedSlot: number;
   pausedObservedAt: string;
   hookObservedAt: string;
-  /** Caller's unsigned-transaction simulation result, when one ran. */
-  simulation?: { ok: boolean; err: unknown };
+  /**
+   * Task 16's `SimulationResult`, passed through. The raw `err` is the
+   * web3.js TransactionError (`{ InstructionError: [i, { Custom: n }] }`)
+   * and never carries program ids; the hook program appears only in `logs`.
+   */
+  simulation?: { ok: boolean; logs: string[]; err: unknown };
 }
 
 export interface OnchainGateResult {
   blocked: OnchainGateBlock | null;
   warning: string | null;
   evidence: OnchainPauseEvidence;
-}
-
-/** Flattens any simulation error to searchable text without throwing. */
-function errorText(err: unknown): string {
-  if (typeof err === "string") return err;
-  if (err instanceof Error) return err.message;
-  try {
-    return JSON.stringify(err) ?? "";
-  } catch {
-    return String(err);
-  }
 }
 
 export function evaluateOnchainGate(input: OnchainGateInput): OnchainGateResult {
@@ -113,11 +106,18 @@ export function evaluateOnchainGate(input: OnchainGateInput): OnchainGateResult 
   }
 
   const hookProgramId = extensions.transferHookProgramId;
+  // Hook attribution: the raw `err` is a web3.js TransactionError
+  // (`{ InstructionError: [i, { Custom: n }] }`) and never carries program
+  // ids — the hook program appears only in `logs`. A failed simulation is
+  // attributable to the enforced hook only when a log line both names the
+  // hook program and reports its failure (Solana's `Program <id> failed: …`
+  // shape); a failed run with the hook absent or merely succeeded is not a
+  // hook rejection.
   if (
     input.simulation &&
     !input.simulation.ok &&
     hookProgramId !== null &&
-    errorText(input.simulation.err).includes(hookProgramId)
+    input.simulation.logs.some((line) => line.includes(hookProgramId) && line.includes("failed"))
   ) {
     return {
       blocked: {
@@ -126,7 +126,7 @@ export function evaluateOnchainGate(input: OnchainGateInput): OnchainGateResult 
           "The mint's enforced transfer hook rejected the simulated unsigned transaction; the transfer cannot proceed.",
         detail: {
           transferHookProgramId: hookProgramId,
-          simulationError: errorText(input.simulation.err),
+          simulationLogs: input.simulation.logs,
         },
       },
       warning: null,
