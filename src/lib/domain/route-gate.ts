@@ -121,6 +121,18 @@ function sha256Of(value: unknown): string {
   return `sha256:${createHash("sha256").update(JSON.stringify(value)).digest("hex")}`;
 }
 
+/**
+ * A 404 from the provider is "not found", not an outage: the frozen Gate A
+ * client maps a 404 pool document to unresolvable (CG_ROUTE_POOL_MISMATCH)
+ * and 404 trades to an empty list (CG_STALE_TRADE). `boundedBackoffFetch`
+ * never retries non-429/5xx, so unindexed pools surface as
+ * `ProviderUnavailableError` with status 404; only 429/5xx/transport stays
+ * outage-shaped for Task 26's `CG_PROVIDER_UNAVAILABLE` mapping.
+ */
+function isNotFound(err: unknown): err is ProviderUnavailableError {
+  return err instanceof ProviderUnavailableError && err.status === 404;
+}
+
 // ---------------------------------------------------------------------------
 // Included-entry identity (§4 step 3): exact mints, symbols, dex
 // ---------------------------------------------------------------------------
@@ -329,6 +341,13 @@ export async function verifyRoute(input: RouteGateInput): Promise<RouteGateResul
     try {
       pool = await cg.poolByAddress(ammKey);
     } catch (err) {
+      if (isNotFound(err)) {
+        return blockedResult(
+          "CG_ROUTE_POOL_MISMATCH",
+          "A route hop could not be verified through the onchain pool registry.",
+          { hopIndex, ammKey, status: err.status, cause: "pool did not resolve (404)" },
+        );
+      }
       if (err instanceof ProviderUnavailableError) throw err;
       return blockedResult("CG_ROUTE_POOL_MISMATCH", "A route hop could not be verified through the onchain pool registry.", {
         hopIndex,
@@ -422,16 +441,24 @@ export async function verifyRoute(input: RouteGateInput): Promise<RouteGateResul
       try {
         trades = await cg.poolTrades(ammKey);
       } catch (err) {
-        if (err instanceof ProviderUnavailableError) throw err;
-        return blockedResult(
-          "CG_STALE_TRADE",
-          "Recent trades for the variant-side pool could not be verified, so no fresh trade evidence exists.",
-          {
-            hopIndex,
-            ammKey,
-            cause: err instanceof Error ? err.message : String(err),
-          },
-        );
+        if (isNotFound(err)) {
+          // A pool with no recorded trades has no fresh trade evidence —
+          // the same freshness outcome the frozen script reaches via its
+          // 404 → empty-list mapping (§4 step 5).
+          trades = [];
+        } else if (err instanceof ProviderUnavailableError) {
+          throw err;
+        } else {
+          return blockedResult(
+            "CG_STALE_TRADE",
+            "Recent trades for the variant-side pool could not be verified, so no fresh trade evidence exists.",
+            {
+              hopIndex,
+              ammKey,
+              cause: err instanceof Error ? err.message : String(err),
+            },
+          );
+        }
       }
       const freshness = evaluateTradeFreshness(trades, nowMs);
       if (!freshness.ok) {

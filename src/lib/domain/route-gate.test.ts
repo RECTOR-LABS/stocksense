@@ -176,6 +176,33 @@ describe("verifyRoute — SPEC-BE §4 steps 1–5", () => {
     expect(poolTrades).toHaveBeenCalledWith(AMM2);
   });
 
+  it("blocks CG_ROUTE_POOL_MISMATCH when the pool endpoint answers 404 (unindexed pool, not an outage)", async () => {
+    const blocked = await blockedReason({
+      pools: {
+        [AMM1]: poolDoc(AMM1, { base: { mint: USDC_MINT, symbol: "USDC" }, quote: { mint: WSOL_MINT, symbol: "wSOL" } }),
+        [AMM2]: new ProviderUnavailableError(404, JSON.stringify({ error: "pool not found" })),
+      },
+    });
+    expect(blocked.reason).toBe("CG_ROUTE_POOL_MISMATCH");
+    expect(blocked.detail.hopIndex).toBe(1);
+    expect(blocked.detail.ammKey).toBe(AMM2);
+    expect(blocked.detail.status).toBe(404);
+  });
+
+  it("blocks CG_STALE_TRADE when the trades endpoint answers 404 (no recorded trades, not an outage)", async () => {
+    const blocked = await blockedReason({
+      pools: {
+        [AMM1]: poolDoc(AMM1, { base: { mint: USDC_MINT, symbol: "USDC" }, quote: { mint: WSOL_MINT, symbol: "wSOL" } }),
+        [AMM2]: poolDoc(AMM2, { base: { mint: NVDAX_MINT, symbol: "NVDAx" }, quote: { mint: WSOL_MINT, symbol: "wSOL" } }),
+      },
+      trades: { [AMM2]: new ProviderUnavailableError(404, JSON.stringify({ error: "no trades" })) },
+    });
+    expect(blocked.reason).toBe("CG_STALE_TRADE");
+    expect(blocked.detail.ammKey).toBe(AMM2);
+    expect(blocked.detail.qualifyingCount).toBe(0);
+    expect(blocked.detail.anomalousExcluded).toBe(0);
+  });
+
   it("propagates transport failures from the pool endpoint", async () => {
     const { cg } = fakeCg({ pools: { [AMM1]: new ProviderUnavailableError(503, "upstream down") } });
     await expect(
