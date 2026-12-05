@@ -1,0 +1,82 @@
+{
+  "gate": "A",
+  "description": "Analyst-key route coverage — SPEC-BE §8 Gate A (SPEC-BE §4 checks (1)–(3))",
+  "mode": "live",
+  "ranAt": {
+    "nowUtc": "2026-12-05T01:28:09.497Z",
+    "nowEt": "2026-12-04T20:28:09-05:00"
+  },
+  "evaluationClock": "wall clock",
+  "pass": false,
+  "symbols": {
+    "NVDA": {
+      "symbol": "NVDA",
+      "mode": "live",
+      "pass": false,
+      "rwaId": "nvidia",
+      "mint": "Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh",
+      "jupiter": {
+        "mode": "manual",
+        "router": "metis",
+        "routingSource": "metis",
+        "inAmount": "100000000",
+        "outAmount": "75091340",
+        "routePlan": [
+          {
+            "swapInfo": {
+              "ammKey": "8hotzuT21Lj9ekjHV7GBBxp8NaaCDk5MVx7d7GmKdc17",
+              "label": "GoonFi V2",
+              "inputMint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+              "outputMint": "Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh",
+              "inAmount": "100000000",
+              "outAmount": "75166506"
+            },
+            "percent": 100,
+            "bps": 10000,
+            "usdValue": 99.9440701497076
+          }
+        ]
+      },
+      "route": {
+        "hops": [
+          {
+            "ammKey": "8hotzuT21Lj9ekjHV7GBBxp8NaaCDk5MVx7d7GmKdc17",
+            "inputMint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+            "outputMint": "Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh",
+            "variantSide": true,
+            "ok": false,
+            "reason": "CG_ROUTE_POOL_MISMATCH",
+            "detail": "pool 8hotzuT21Lj9ekjHV7GBBxp8NaaCDk5MVx7d7GmKdc17 did not resolve via pools/{ammKey}"
+          }
+        ]
+      },
+      "trades": {}
+    }
+  },
+  "identity": {
+    "ok": true,
+    "issuers": {
+      "xstocksId": "xstocks-ecosystem",
+      "ondoId": "ondo-tokenized-assets"
+    },
+    "assets": [
+      {
+        "symbol": "NVDA",
+        "notes": [],
+        "rwaId": "nvidia",
+        "mint": "Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh",
+        "ondoVariantId": "nvidia-ondo-tokenized-stock",
+        "ondoSymbol": "nvdaon"
+      },
+      {
+        "symbol": "TSLA",
+        "notes": [],
+        "rwaId": "tesla",
+        "mint": "XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB",
+        "ondoVariantId": "tesla-ondo-tokenized-stock",
+        "ondoSymbol": "tslaon"
+      }
+    ]
+  },
+  "resolution": "check (2) route coverage failed for NVDA — hop 8hotzuT21Lj9ekjHV7GBBxp8NaaCDk5MVx7d7GmKdc17: CG_ROUTE_POOL_MISMATCH (pool 8hotzuT21Lj9ekjHV7GBBxp8NaaCDk5MVx7d7GmKdc17 did not resolve via pools/{ammKey})"
+}

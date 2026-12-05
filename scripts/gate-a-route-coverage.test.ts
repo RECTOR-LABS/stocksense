@@ -5,10 +5,13 @@ import { join } from "node:path";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Mock } from "vitest";
+import { z } from "zod";
 
 import type { RoutePlanStep } from "../src/lib/contracts/entities";
+import { RoutePlanStepSchema } from "../src/lib/contracts/entities";
 import {
   FROZEN_FIXTURE_NOW_MS,
+  JUPITER_MIN_SPACING_MS,
   OFFLINE_FIXTURE,
   assertRouteTopology,
   checkTradeFreshness,
@@ -626,7 +629,9 @@ describe("runGateA (live guard rails)", () => {
 });
 
 describe("fetchJupiterRoutePlan", () => {
-  const FAST = { backoff: { baseMs: 1 } };
+  // Spacing disabled: tests below call the live path repeatedly against one
+  // module-level clock, and the spacing floor itself has its own test.
+  const FAST = { backoff: { baseMs: 1 }, minSpacingMs: 0 };
   const ORDER_URL = /\/swap\/v2\/order/;
 
   function metisOrder(): Record<string, unknown> {
@@ -715,5 +720,70 @@ describe("fetchJupiterRoutePlan", () => {
     await expect(fetchJupiterRoutePlan(OFFLINE_FIXTURE.nvdaXMint, FAST)).rejects.toThrow(
       /jupiter \/order returned mode auto/,
     );
+  });
+
+  it("spaces serialized requests apart by the spacing floor", async () => {
+    expect(JUPITER_MIN_SPACING_MS).toBe(2100);
+    const startedAt: number[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string | URL | Request): Promise<Response> => {
+        startedAt.push(Date.now());
+        const url =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        if (ORDER_URL.test(url)) return httpReply({ status: 200, body: metisOrder() });
+        return httpReply({ status: 404, body: { error: "unrouted" } });
+      }),
+    );
+    const spacing = 60;
+    await fetchJupiterRoutePlan(OFFLINE_FIXTURE.nvdaXMint, { ...FAST, minSpacingMs: spacing });
+    await fetchJupiterRoutePlan(OFFLINE_FIXTURE.nvdaXMint, { ...FAST, minSpacingMs: spacing });
+    expect(startedAt).toHaveLength(2);
+    expect(startedAt[1] - startedAt[0]).toBeGreaterThanOrEqual(spacing);
+  });
+});
+
+/**
+ * The Task 7 carry: the first live Jupiter /order response, recorded
+ * sanitized after the Gate A live run. It settles the usdValue shape
+ * (Task 4 cannot-verify 2), the leg-order assumption behind path grouping
+ * (Task 4 r1 re-review), and the router/routingSource values the offline
+ * fixtures could only model.
+ */
+describe("recorded live Jupiter /order fixture", () => {
+  const LIVE_ORDER_PATH = join("fixtures", "providers", "jupiter", "order-live-routeplan.json");
+
+  interface LiveOrderFixture {
+    recordedAt: string;
+    request: { inputMint: string; amount: string; slippageBps: number; excludeRouters: string };
+    response: {
+      mode?: string;
+      router?: string;
+      routingSource?: string;
+      inAmount?: string;
+      outAmount?: string;
+      routePlan: RoutePlanStep[];
+    };
+  }
+
+  function readLiveOrder(): LiveOrderFixture {
+    return JSON.parse(readFileSync(LIVE_ORDER_PATH, "utf8")) as LiveOrderFixture;
+  }
+
+  it("records a manual Metis-routed order whose routePlan parses and passes topology", () => {
+    const recorded = readLiveOrder();
+    expect(recorded.response.mode).toBe("manual");
+    expect(recorded.response.router?.toLowerCase()).toBe("metis");
+    expect(typeof recorded.response.routingSource).toBe("string");
+    expect(recorded.response.routingSource?.length).toBeGreaterThan(0);
+    expect(recorded.request.excludeRouters).toBe("jupiterz");
+    expect(recorded.request.slippageBps).toBe(50);
+    // The §3.4 schema is the usdValue/leg-shape settlement: it parses the
+    // provider payload exactly as the runtime route gate will consume it.
+    const steps = z.array(RoutePlanStepSchema).parse(recorded.response.routePlan);
+    expect(steps.length).toBeGreaterThanOrEqual(1);
+    // The real leg order validates the contiguous-leg path grouping the
+    // topology check assumes (Task 4 r1 re-review).
+    assertRouteTopology(steps);
   });
 });

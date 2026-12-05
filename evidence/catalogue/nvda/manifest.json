@@ -1,0 +1,36 @@
+{
+  "symbol": "NVDA",
+  "rwaId": "nvidia",
+  "xstocksMint": "Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh",
+  "issuerMintFromDocs": {
+    "mint": "Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh",
+    "url": "https://xstocks.fi/products",
+    "observedAt": "2026-12-05T01:32:24Z"
+  },
+  "ondoVariantId": "nvidia-ondo-tokenized-stock",
+  "ondoSymbol": "nvdaon",
+  "issuerIds": {
+    "xstocksId": "xstocks-ecosystem",
+    "ondoId": "ondo-tokenized-assets"
+  },
+  "issuerDocs": {
+    "xstocksTermsUrl": "https://xstocks.fi/documents/xstocks-terms-of-service.pdf",
+    "ondoDocsUrl": "https://docs.ondo.finance/ondo-stocks/overview"
+  },
+  "verifiedAt": "2026-12-05T01:28:09Z",
+  "sources": [
+    "https://pro-api.coingecko.com/api/v3/rwas/list",
+    "https://pro-api.coingecko.com/api/v3/rwas/issuers/list",
+    "https://pro-api.coingecko.com/api/v3/rwas/nvidia?tokens=true&tokenized_market_data=true",
+    "https://xstocks.fi/products",
+    "https://xstocks.fi/documents/xstocks-terms-of-service.pdf",
+    "https://docs.ondo.finance/ondo-stocks/overview"
+  ],
+  "notes": [
+    "Identity resolved live by Gate A check (1) on 2026-12-05 (gate-a-2026-12-05.json): rwa id nvidia, xStocks-issuer Solana variant NVDAx, Ondo-issuer variant nvdaon, issuers xstocks-ecosystem / ondo-tokenized-assets, no conflicts.",
+    "Mint cross-check legs (1) and (2) of three agree exactly: CoinGecko RWA tokens[].platforms.solana == issuer-published contract address (xstocks.fi/products products[].addresses.solana). Leg (3), the onchain mint account read (fixtures/solana/nvdax-mint.json), is pending: Task 7 Step 3 could not run — SOLANA_RPC_URL is absent from the secret env as of 2026-12-05.",
+    "xStocks docs confirmed live at docs.xstocks.fi (200) during this task; the contract-address publication used for issuerMintFromDocs is the official xstocks.fi products page (canonical https://xstocks.fi/products, footer-linked from xstocks.fi, per-token addresses JSON embedded in the page payload, publisher-fetchedAt 2026-12-03T11:28:07.980Z).",
+    "Gate A check (2) route coverage FAILED for NVDA on 2026-12-05: Jupiter's winning route used the GoonFi V2 pool 8hotzuT21Lj9ekjHV7GBBxp8NaaCDk5MVx7d7GmKdc17, which does not resolve via CoinGecko pools/{ammKey} (404 'Not found') while NVDAx markets are otherwise indexed (top NVDAx/USDC pool 49iMatQtoyabsYAQc8GafVq6aeBFVDxSRH44oiatyyw6 resolves with all nine required fields, dex 'NVIDIA xStock', 300 fresh non-anomalous trades in 24h). Repeat /order probes returned routes of 1 and 3 legs (the 3-leg route used only CoinGecko-indexed pools) — route selection varies, so the gate outcome is route-dependent; this is a stop-and-fix hold, not a relaxed pass.",
+    "NVDA catalogue admission has NOT happened yet: gate-result.json is written by Task 9 only after all Day-1 gates pass."
+  ]
+}

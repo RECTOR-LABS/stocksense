@@ -754,8 +754,33 @@ export interface JupiterOrderSummary {
 }
 
 export interface JupiterRequestOptions {
-  /** Backoff tuning (test seam); defaults to the gate lib's bounded backoff. */
+  /** Backoff tuning (test seam); defaults to ≥2.1s spacing-aware backoff. */
   backoff?: BackoffOptions;
+  /**
+   * Minimum spacing between Jupiter request starts in ms (test seam); the
+   * keyless default is {@link JUPITER_MIN_SPACING_MS} (SPEC-BE §5.7 queue
+   * doctrine), 0 disables spacing in tests.
+   */
+  minSpacingMs?: number;
+}
+
+/**
+ * Keyless Jupiter budget (SPEC-BE §5.7): serialized `/order` requests spaced
+ * ≥2.1s apart (30 rpm cap with margin). The module-level clock holds the
+ * spacing across every request this process makes, including Gate A's
+ * per-symbol comparison orders.
+ */
+export const JUPITER_MIN_SPACING_MS = 2100;
+let lastJupiterRequestAtMs = 0;
+
+async function spaceJupiterRequests(minSpacingMs: number): Promise<void> {
+  const waitMs = lastJupiterRequestAtMs + minSpacingMs - Date.now();
+  if (waitMs > 0) {
+    const { promise, resolve } = Promise.withResolvers<void>();
+    setTimeout(resolve, waitMs);
+    await promise;
+  }
+  lastJupiterRequestAtMs = Date.now();
 }
 
 /** Extracts Jupiter's `error`/`errorCode`/`requestId` from an error body. */
@@ -813,12 +838,17 @@ export async function fetchJupiterRoutePlan(
   url.searchParams.set("amount", QUOTE_INPUT_BASE_UNITS);
   url.searchParams.set("slippageBps", "50");
   url.searchParams.set("excludeRouters", "jupiterz");
+  const minSpacingMs = opts.minSpacingMs ?? JUPITER_MIN_SPACING_MS;
+  // Retry sleeps also space Jupiter requests: the default base matches the
+  // spacing floor so even the first retry honors the queue doctrine.
+  const backoff = opts.backoff ?? { attempts: 3, baseMs: JUPITER_MIN_SPACING_MS };
   let order: JupiterOrderResponse;
   try {
+    await spaceJupiterRequests(minSpacingMs);
     const res = await boundedBackoffFetch(
       url,
       { headers: { accept: "application/json" } },
-      opts.backoff,
+      backoff,
     );
     order = (await res.json()) as JupiterOrderResponse;
   } catch (err) {
@@ -976,6 +1006,8 @@ export interface GateAResult {
   pass: boolean;
   resolution?: string;
   evidencePath?: string;
+  /** Full evidence document, for the CLI summary and callers. */
+  evidence: GateAEvidence;
 }
 
 /**
@@ -1121,7 +1153,7 @@ export async function runGateA(opts: RunGateAOptions = {}): Promise<GateAResult>
   }
   if (resolution !== undefined) evidence.resolution = resolution;
   const evidencePath = await writeEvidence("gate-a", evidence, { dir: join(root, "day-1") });
-  return { pass: evidence.pass, resolution, evidencePath };
+  return { pass: evidence.pass, resolution, evidencePath, evidence };
 }
 
 export interface GateACliOptions {
@@ -1157,6 +1189,39 @@ export function parseArgs(argv: string[]): GateACliOptions {
   };
 }
 
+/**
+ * The plan's Gate A summary (Task 7 Step 2), composed from the evidence the
+ * run actually produced: `gate A: PASS identity (2 assets) / hops (all
+ * verified) / trades (fresh)` — each part reflects its own check group, and
+ * a failing part names its state instead of claiming PASS.
+ */
+export function gateASummary(evidence: GateAEvidence): string {
+  const identityOk = evidence.identity?.ok === true;
+  const identityPart = `identity (${identityOk ? `${evidence.identity?.assets.length ?? 0} assets` : "unresolved"})`;
+
+  const hops = Object.values(evidence.symbols).flatMap((symbol) => symbol.route.hops);
+  const trades = Object.values(evidence.symbols).flatMap((symbol) =>
+    Object.values(symbol.trades),
+  );
+  const unverified = hops.filter((hop) => !hop.ok).length;
+  const hopsPart = `hops (${
+    hops.length === 0
+      ? "not reached"
+      : unverified === 0
+        ? "all verified"
+        : `${unverified} of ${hops.length} unverified`
+  })`;
+  const notFresh = trades.filter((entry) => !entry.ok).length;
+  const tradesPart = `trades (${
+    trades.length === 0
+      ? "not reached"
+      : notFresh === 0
+        ? "fresh"
+        : `${notFresh} of ${trades.length} stale`
+  })`;
+  return `gate A: ${evidence.pass ? "PASS" : "FAIL"} ${identityPart} / ${hopsPart} / ${tradesPart}`;
+}
+
 export async function main(argv: string[]): Promise<number> {
   const cli = parseArgs(argv);
   if (cli.offlineFixtures) globalThis.fetch = offlineCgFetch();
@@ -1182,7 +1247,8 @@ export async function main(argv: string[]): Promise<number> {
     }
     throw err;
   }
-  console.log(`gate A ${result.pass ? "PASS" : "FAIL"} — evidence: ${result.evidencePath ?? "(not written)"}`);
+  console.log(gateASummary(result.evidence));
+  console.log(`evidence: ${result.evidencePath ?? "(not written)"}`);
   if (result.resolution !== undefined) console.log(`resolution: ${result.resolution}`);
   return result.pass ? 0 : 1;
 }
