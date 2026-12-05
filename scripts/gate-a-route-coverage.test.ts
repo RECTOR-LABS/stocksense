@@ -653,6 +653,10 @@ describe("runGateA (live bounded re-roll)", () => {
     deadPoolKey: string;
     deadAttemptsByMint?: Record<string, number>;
     refusedAttemptsByMint?: Record<string, number>;
+    /** Mint → 1-based call number from which /order answers HTTP 500 permanently. */
+    transportFailAtByMint?: Record<string, number>;
+    /** Mint → trades for that mint's pool answer with a stale (> 24h) history. */
+    staleTradesByMint?: Record<string, boolean>;
   }): Mock<(input: string | URL | Request) => Promise<Response>> {
     const orderCallsByMint = new Map<string, number>();
     const poolMintByAmm = new Map<string, string>();
@@ -665,6 +669,10 @@ describe("runGateA (live bounded re-roll)", () => {
         const callNo = orderCallsByMint.get(mint) ?? 0;
         orderCallsByMint.set(mint, callNo + 1);
         const refusedNo = opts.refusedAttemptsByMint?.[mint] ?? 0;
+        const transportFailAt = opts.transportFailAtByMint?.[mint];
+        if (transportFailAt !== undefined && callNo >= transportFailAt - 1) {
+          return httpReply({ status: 500, body: { error: "upstream transport failure" } });
+        }
         const refused = callNo < refusedNo;
         const dead = !refused && callNo < refusedNo + (opts.deadAttemptsByMint?.[mint] ?? 0);
         const ammKey = refused || dead ? opts.deadPoolKey : OFFLINE_FIXTURE.poolAmmKey;
@@ -696,6 +704,15 @@ describe("runGateA (live bounded re-roll)", () => {
         });
       }
       if (/\/pools\/[^/]+\/trades$/.test(u.pathname)) {
+        const ammKey = /\/pools\/([^/]+)\/trades$/.exec(u.pathname)?.[1] ?? "";
+        if (opts.staleTradesByMint?.[poolMintByAmm.get(ammKey) ?? ""]) {
+          return httpReply({
+            status: 200,
+            body: {
+              data: tradesWith({ is_anomalous: false, block_timestamp: "2026-12-03T00:00:00Z" }),
+            },
+          });
+        }
         return httpReply({
           status: 200,
           body: readFixture<{ data: unknown[] }>("pool-trades-fresh.json"),
@@ -821,6 +838,65 @@ describe("runGateA (live bounded re-roll)", () => {
       expect(nvda.attempts[0]?.route.hops).toEqual([]);
       expect(nvda.attempts[0]?.jupiter.routePlan).toEqual([]);
       expect(nvda.attempts[1]?.ok).toBe(true);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("preserves completed attempts in day-1 evidence when a transport failure aborts the re-roll", async () => {
+    stubLiveFetch({
+      deadPoolKey: DEAD_POOL,
+      refusedAttemptsByMint: { [OFFLINE_FIXTURE.nvdaXMint]: 1 },
+      transportFailAtByMint: { [OFFLINE_FIXTURE.nvdaXMint]: 2 },
+    });
+    const root = await mkdtemp(join(tmpdir(), "gate-a-transport-"));
+    try {
+      const result = await runGateA({ ...LIVE, symbols: ["NVDA"], evidenceRoot: root });
+      expect(result.pass).toBe(false);
+      expect(result.resolution).toContain("jupiter /order transport failure");
+      expect(result.resolution).toContain("HTTP 500 after bounded backoff");
+      // The refused attempt before the transport failure survives in memory
+      // and on disk (RECTOR ruling: every attempt recorded, none hidden).
+      const nvda = result.evidence.symbols.NVDA;
+      expect(nvda.pass).toBe(false);
+      expect(nvda.attempts).toHaveLength(1);
+      expect(nvda.attempts[0]).toMatchObject({
+        attempt: 1,
+        ok: false,
+        reason: "CG_ROUTE_POOL_MISMATCH",
+      });
+      // Route evidence falls back to the last recorded attempt (no hops —
+      // the refusal happened before pool verification).
+      expect(nvda.route.hops).toEqual([]);
+      const day1 = JSON.parse(await readFile(result.evidencePath as string, "utf8"));
+      expect(day1.symbols.NVDA.attempts).toHaveLength(1);
+      expect(day1.symbols.NVDA.pass).toBe(false);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("continues past a stale-trade symbol and still runs the other in the same pass", async () => {
+    stubLiveFetch({
+      deadPoolKey: DEAD_POOL,
+      staleTradesByMint: { [OFFLINE_FIXTURE.nvdaXMint]: true },
+    });
+    const root = await mkdtemp(join(tmpdir(), "gate-a-stale-"));
+    try {
+      const result = await runGateA({ ...LIVE, evidenceRoot: root });
+      expect(result.pass).toBe(false);
+      expect(result.resolution).toContain("check (3) trade freshness failed for NVDA");
+      expect(result.resolution).toContain("CG_STALE_TRADE");
+      const nvda = result.evidence.symbols.NVDA;
+      expect(nvda.pass).toBe(false);
+      expect(nvda.attempts).toHaveLength(1);
+      expect(nvda.attempts[0]?.ok).toBe(true);
+      expect(nvda.trades[OFFLINE_FIXTURE.poolAmmKey]?.ok).toBe(false);
+      // TSLA still ran and passed in the same pass.
+      const tsla = result.evidence.symbols.TSLA;
+      expect(tsla.pass).toBe(true);
+      expect(existsSync(join(root, "catalogue", "nvda", "gate-a.json"))).toBe(false);
+      expect(existsSync(join(root, "catalogue", "tsla", "gate-a.json"))).toBe(true);
     } finally {
       await rm(root, { recursive: true, force: true });
     }

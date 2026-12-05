@@ -1146,6 +1146,22 @@ export async function runGateA(opts: RunGateAOptions = {}): Promise<GateAResult>
       // router winner, topology violation) is a refused quote, not a
       // transport failure — it consumes an attempt and is recorded.
       const attempts: GateAQuoteAttempt[] = [];
+      // Pre-assigned before the re-roll loop so a transport failure mid-loop
+      // (Jupiter 429 after bounded backoff, non-manual GateCheckFailure,
+      // CoinGecko outage) still preserves every completed attempt in the
+      // day-1 evidence — RECTOR ruling: every attempt recorded, none hidden.
+      const symbolEvidence: GateASymbolEvidence = {
+        symbol,
+        mode: offline ? "offline-fixtures" : "live",
+        pass: false,
+        rwaId: asset.rwaId,
+        mint,
+        jupiter: { routePlan: [] },
+        route: { hops: [] },
+        attempts,
+        trades: {},
+      };
+      evidence.symbols[symbol] = symbolEvidence;
       let accepted: { jupiter: JupiterOrderEvidence; hops: HopResult[] } | undefined;
       for (let attemptNo = 1; attemptNo <= MAX_QUOTE_ATTEMPTS_PER_SYMBOL; attemptNo += 1) {
         let orderSummary: JupiterOrderEvidence;
@@ -1192,18 +1208,8 @@ export async function runGateA(opts: RunGateAOptions = {}): Promise<GateAResult>
         }
       }
       const lastAttempt = attempts[attempts.length - 1];
-      const symbolEvidence: GateASymbolEvidence = {
-        symbol,
-        mode: offline ? "offline-fixtures" : "live",
-        pass: false,
-        rwaId: asset.rwaId,
-        mint,
-        jupiter: accepted?.jupiter ?? lastAttempt?.jupiter ?? { routePlan: [] },
-        route: { hops: accepted?.hops ?? lastAttempt?.route.hops ?? [] },
-        attempts,
-        trades: {},
-      };
-      evidence.symbols[symbol] = symbolEvidence;
+      symbolEvidence.jupiter = accepted?.jupiter ?? lastAttempt?.jupiter ?? { routePlan: [] };
+      symbolEvidence.route = { hops: accepted?.hops ?? lastAttempt?.route.hops ?? [] };
       if (accepted === undefined) {
         const firstFailure = attempts.find((entry) => !entry.ok);
         symbolFailures.push(
