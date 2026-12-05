@@ -17,6 +17,7 @@ const PAYLOAD = {
   routerSetHash: "rs:policy-a",
   quote: FIXTURE_OK_NVDA.quote,
   routePlan: FIXTURE_OK_NVDA.quote.routePlan,
+  externalFeeLamports: 105_000,
 };
 
 /** Keyless budgets (SPEC-BE §5.7): 24 normal + 6 preview-reserve per minute. */
@@ -162,6 +163,7 @@ describe("JupiterQueue quote-only dedup", () => {
       quote: PAYLOAD.quote,
       routePlan: PAYLOAD.routePlan,
       routerSetHash: PAYLOAD.routerSetHash,
+      externalFeeLamports: PAYLOAD.externalFeeLamports,
     });
     expect(await queue.getDedupQuote(queue.dedupKeyFor({ ...REQ, amountBase: "202400000" }))).toEqual({
       hit: false,
@@ -181,6 +183,7 @@ describe("JupiterQueue quote-only dedup", () => {
       quote: PAYLOAD.quote,
       routePlan: PAYLOAD.routePlan,
       routerSetHash: "rs:policy-a",
+      externalFeeLamports: PAYLOAD.externalFeeLamports,
     });
     // Hash mismatch is a miss, never a conflated boolean.
     expect(await queue.getDedupQuote(key, "rs:policy-b")).toEqual({ hit: false });

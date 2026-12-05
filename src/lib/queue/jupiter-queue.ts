@@ -23,10 +23,18 @@ export interface DedupPayload {
   routerSetHash: string;
   quote: ExecutableQuote;
   routePlan: RoutePlanStep[];
+  /** Signature + prioritization fee estimate captured with the stored quote (Task 26). */
+  externalFeeLamports: number;
 }
 
 export type DedupLookup =
-  | { hit: true; quote: ExecutableQuote; routePlan: RoutePlanStep[]; routerSetHash: string }
+  | {
+      hit: true;
+      quote: ExecutableQuote;
+      routePlan: RoutePlanStep[];
+      routerSetHash: string;
+      externalFeeLamports: number;
+    }
   | { hit: false };
 
 export type AcquireKind = "normal" | "reserve";
@@ -120,6 +128,7 @@ export class JupiterQueue {
       quote: stored.quote,
       routePlan: stored.routePlan,
       routerSetHash: stored.routerSetHash,
+      externalFeeLamports: stored.externalFeeLamports,
     };
   }
 

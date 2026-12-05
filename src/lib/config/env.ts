@@ -5,8 +5,8 @@
  *
  * Fail-closed rules:
  * - `SOLANA_CLUSTER` is the literal `mainnet-beta` and `REFERENCE_FEED` is the
- *   literal `alpaca_basic_iex`; any other value is a parse error (no devnet,
- *   no other feed, ever).
+ *   literal `alpaca_basic_iex`; any other value is a parse error (no
+ *   alternative cluster or feed is ever configurable).
  * - Error messages name the offending variable and never echo a received
  *   value: several variables are secrets (provider keys, tokens, the RPC URL).
  * - Empty-string variables are treated as unset, so a verbatim copy of
@@ -68,7 +68,7 @@ export const envSchema = z.preprocess(
       JUPITER_API_KEY: z.string().optional(),
       SOLANA_RPC_URL: z.string().refine(isHttpUrl, "SOLANA_RPC_URL must be an http(s) URL"),
       SOLANA_CLUSTER: z.literal("mainnet-beta", {
-        error: 'SOLANA_CLUSTER must be exactly "mainnet-beta" — any other value (e.g. devnet) is a configuration error',
+        error: 'SOLANA_CLUSTER must be exactly "mainnet-beta" — any other value is a configuration error',
       }),
       REFERENCE_FEED: z.literal("alpaca_basic_iex", {
         error: 'REFERENCE_FEED must be exactly "alpaca_basic_iex" — the only allowed slice value',

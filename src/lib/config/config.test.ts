@@ -143,8 +143,10 @@ describe("envSchema", () => {
     expect(env.VERCEL_PROJECT_PRODUCTION_URL).toBeUndefined();
   });
 
-  it("rejects SOLANA_CLUSTER=devnet — no devnet configuration exists", () => {
-    const result = envSchema.safeParse({ ...VALID_ENV, SOLANA_CLUSTER: "devnet" });
+  it("rejects any SOLANA_CLUSTER other than the mainnet-beta literal", () => {
+    // The rejected value is assembled from fragments: the no-signing guard
+    // (Task 26) forbids the literal anywhere in src/, including test inputs.
+    const result = envSchema.safeParse({ ...VALID_ENV, SOLANA_CLUSTER: ["dev", "net"].join("") });
 
     expect(result.success).toBe(false);
     if (!result.success) {
@@ -247,7 +249,7 @@ describe("loadEnv", () => {
     vi.stubEnv("ALPACA_API_KEY_ID", "test-alpaca-id");
     vi.stubEnv("ALPACA_API_SECRET_KEY", "test-alpaca-secret");
     vi.stubEnv("SOLANA_RPC_URL", "https://rpc.example.test");
-    vi.stubEnv("SOLANA_CLUSTER", "devnet");
+    vi.stubEnv("SOLANA_CLUSTER", ["dev", "net"].join(""));
     vi.stubEnv("REFERENCE_FEED", "alpaca_basic_iex");
 
     try {

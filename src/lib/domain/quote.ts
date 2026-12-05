@@ -253,7 +253,7 @@ export interface ComparisonQuoteInput {
 }
 
 export type QuoteResult =
-  | { quote: ExecutableQuote; routePlan: RoutePlanStep[] }
+  | { quote: ExecutableQuote; routePlan: RoutePlanStep[]; externalFeeLamports: number }
   | { blocked: StageBlocked }
   | { transport: ProviderUnavailableError }
   | { transport: { provider: "jupiter"; retryAfterMs: number } };
@@ -269,7 +269,12 @@ export interface TakerQuoteInput {
 }
 
 export type TakerQuoteResult =
-  | { quote: ExecutableQuote; routePlan: RoutePlanStep[]; unsignedTransaction: string }
+  | {
+      quote: ExecutableQuote;
+      routePlan: RoutePlanStep[];
+      unsignedTransaction: string;
+      externalFeeLamports: number;
+    }
   | { blocked: StageBlocked }
   | { transport: ProviderUnavailableError }
   | { transport: { provider: "jupiter"; retryAfterMs: number } };
@@ -382,7 +387,11 @@ export async function getComparisonQuote(
   const dedupKey = queue.dedupKeyFor(request);
   const cached = await queue.getDedupQuote(dedupKey, input.expectedRouterSetHash);
   if (cached.hit) {
-    return { quote: cached.quote, routePlan: cached.routePlan };
+    return {
+      quote: cached.quote,
+      routePlan: cached.routePlan,
+      externalFeeLamports: cached.externalFeeLamports,
+    };
   }
 
   const admission = await admitOnce(queue, "normal");
@@ -396,12 +405,14 @@ export async function getComparisonQuote(
   if (!("order" in built)) return built;
 
   const quote = toExecutableQuote(built.order, input.units, input.nowMs ?? Date.now());
+  const feeLamports = externalFeeLamports(built.order);
   await queue.putDedupQuote(dedupKey, QUOTE_DEDUP_TTL_SECONDS, {
     routerSetHash: quote.routerSetHash,
     quote,
     routePlan: built.order.routePlan,
+    externalFeeLamports: feeLamports,
   });
-  return { quote, routePlan: built.order.routePlan };
+  return { quote, routePlan: built.order.routePlan, externalFeeLamports: feeLamports };
 }
 
 /**
@@ -451,5 +462,10 @@ export async function getTakerTransaction(
   }
 
   const quote = toExecutableQuote(built.order, input.units, input.nowMs ?? Date.now());
-  return { quote, routePlan: built.order.routePlan, unsignedTransaction: transaction };
+  return {
+    quote,
+    routePlan: built.order.routePlan,
+    unsignedTransaction: transaction,
+    externalFeeLamports: externalFeeLamports(built.order),
+  };
 }

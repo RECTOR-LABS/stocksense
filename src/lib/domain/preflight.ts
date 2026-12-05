@@ -7,7 +7,7 @@
  * `POST /api/preview` blocks on it, while `GET /api/receipt` records it as
  * `{ ...record, sufficient: false, shortfall }` (educational-comparison rule,
  * SPEC-BE §7). Every balance read is a query through the Task-16 client; no
- * code path here signs, broadcasts, or touches devnet (SPEC-BE §2.2).
+ * code path here signs, broadcasts, or writes (SPEC-BE §2.2).
  *
  * Transport failures (`ProviderUnavailableError` from the client) propagate:
  * a provider outage is transport, not a domain block (SPEC-BE §6), and the
