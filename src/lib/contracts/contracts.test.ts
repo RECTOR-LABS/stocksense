@@ -165,13 +165,21 @@ describe("ReceiptSchema", () => {
 });
 
 describe("ExecutableQuoteSchema", () => {
-  it("requires lastValidBlockHeight", () => {
+  it("accepts null lastValidBlockHeight for quote-only quotes; rejects absent and invalid", () => {
+    expect(ExecutableQuoteSchema.safeParse(FIXTURE_OK_NVDA.quote).success).toBe(true);
+    expect(
+      ExecutableQuoteSchema.safeParse({ ...FIXTURE_OK_NVDA.quote, lastValidBlockHeight: null })
+        .success,
+    ).toBe(true);
+
     const quoteWithoutBlockHeight: Record<string, unknown> = {
       ...FIXTURE_OK_NVDA.quote,
     };
     delete quoteWithoutBlockHeight.lastValidBlockHeight;
     expect(ExecutableQuoteSchema.safeParse(quoteWithoutBlockHeight).success).toBe(false);
-    expect(ExecutableQuoteSchema.safeParse(FIXTURE_OK_NVDA.quote).success).toBe(true);
+    expect(
+      ExecutableQuoteSchema.safeParse({ ...FIXTURE_OK_NVDA.quote, lastValidBlockHeight: 0 }).success,
+    ).toBe(false);
   });
 });
 

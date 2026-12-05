@@ -170,10 +170,16 @@ const OrderForQuoteSchema = z.object({
   outAmount: z.string().regex(/^\d+$/),
   routePlan: z.array(RoutePlanStepSchema).min(1),
   requestId: z.string().min(1),
+  // Quote-only (comparison) payloads never carry a blockhash context (the
+  // recorded live no-taker capture, ruling 2026-12-06): absent or null
+  // parses to null and is carried honestly. A PRESENT value must still be a
+  // positive-safe-integer — present-but-invalid fails closed as transport.
   lastValidBlockHeight: z
     .union([z.number(), z.string().regex(/^\d+$/)])
     .transform(Number)
-    .refine((n) => Number.isSafeInteger(n) && n > 0),
+    .refine((n) => Number.isSafeInteger(n) && n > 0)
+    .nullable()
+    .optional(),
   feeBps: z.number().int().nullable().optional(),
   platformFee: z.unknown().optional(),
   prioritizationFeeLamports: z.number().nullable().optional(),
@@ -221,7 +227,7 @@ function toExecutableQuote(order: OrderForQuote, units: Units, nowMs: number): E
     createdAt,
     expiresAt: new Date(nowMs + QUOTE_TTL_MS).toISOString(),
     mode: "manual",
-    lastValidBlockHeight: order.lastValidBlockHeight,
+    lastValidBlockHeight: order.lastValidBlockHeight ?? null,
   };
 }
 
@@ -430,6 +436,17 @@ export async function getTakerTransaction(
   if (transaction == null) {
     return {
       transport: new ProviderUnavailableError(0, "taker /order carried no transaction to preview"),
+    };
+  }
+  // Transaction-bearing quotes keep the strict requirement (ruling
+  // 2026-12-06): BLOCKHASH_EXPIRED is meaningful only with a built tx, so a
+  // taker order without a positive blockhash context is unusable.
+  if (built.order.lastValidBlockHeight == null) {
+    return {
+      transport: new ProviderUnavailableError(
+        0,
+        "taker /order carried no lastValidBlockHeight",
+      ),
     };
   }
 

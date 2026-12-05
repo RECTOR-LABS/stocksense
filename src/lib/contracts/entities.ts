@@ -313,9 +313,13 @@ export type IssuerTermsDocs = z.infer<typeof IssuerTermsDocsSchema>;
 /**
  * Executable quote (SPEC-BE §5.1 + §3.4 + §3.5): side, mints, raw amounts,
  * displayed output, router set + hash, price envelope, route plan, slippage,
- * fees, redacted funded taker, creation/expiry, request ID, asserted
- * `mode="manual"`, and the blockhash-validity context `lastValidBlockHeight`.
- * Never carries a transaction or key material (SPEC-BE §2.2).
+ * fees, redacted funded taker, creation/expiry, asserted `mode="manual"`, and
+ * the blockhash-validity context `lastValidBlockHeight`. `lastValidBlockHeight`
+ * is nullable for quote-only quotes (ruling 2026-12-06): the recorded live
+ * no-taker `/order` capture never carries it, never-invent forbids fabricating
+ * it, and BLOCKHASH_EXPIRED stays reserved for transaction-bearing contexts —
+ * taker/preview quotes require it positive. Never carries a transaction or key
+ * material (SPEC-BE §2.2).
  */
 export const ExecutableQuoteSchema = z.object({
   side: z.enum(["buy", "sell"]),
@@ -336,7 +340,7 @@ export const ExecutableQuoteSchema = z.object({
   createdAt: z.iso.datetime(),
   expiresAt: z.iso.datetime(),
   mode: z.literal("manual"),
-  lastValidBlockHeight: z.number().int().positive(),
+  lastValidBlockHeight: z.number().int().positive().nullable(),
 });
 
 export type ExecutableQuote = z.infer<typeof ExecutableQuoteSchema>;

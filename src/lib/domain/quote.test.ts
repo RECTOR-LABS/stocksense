@@ -241,7 +241,9 @@ describe("getComparisonQuote", () => {
     expect(quote.feeBps).toBe(10);
     expect(quote.takerHash).toBeNull();
     expect(quote.requestId).toBe("fixture-request-id-order-quote-only");
-    expect(quote.lastValidBlockHeight).toBe(300000001);
+    // Quote-only payloads never carry a blockhash context (live no-taker
+    // capture, ruling 2026-12-06): the quote carries null, never a guess.
+    expect(quote.lastValidBlockHeight).toBeNull();
     expect(quote.routers).toEqual(["Raydium CLMM"]);
     expect(quote.routerSetHash).toBe(routerSetHashOf(routePlan));
     expect(quote.routePlan).toEqual(routePlan);
@@ -350,6 +352,27 @@ describe("getComparisonQuote", () => {
     expect(result.transport.status).toBe(503);
   });
 
+  it("carries a present blockhash context through, string or number", async () => {
+    for (const lastValidBlockHeight of ["300000001", 315000456]) {
+      const loopQueue = new JupiterQueue(new MemoryKv(), BUDGETS);
+      fetchImpl.mockImplementation(() => okResponse({ ...QUOTE_ONLY_FIXTURE, lastValidBlockHeight }));
+      const result = await getComparisonQuote(COMPARISON_INPUT, loopQueue, fetchImpl);
+      if (!("quote" in result)) throw new Error("expected a quote with a present context");
+      expect(result.quote.lastValidBlockHeight).toBe(Number(lastValidBlockHeight));
+    }
+  });
+
+  it("fails closed on a present-but-invalid blockhash context", async () => {
+    fetchImpl.mockImplementation(() => okResponse({ ...QUOTE_ONLY_FIXTURE, lastValidBlockHeight: 0 }));
+
+    const result = await getComparisonQuote(COMPARISON_INPUT, queue, fetchImpl);
+
+    if (!("transport" in result) || !("status" in result.transport)) {
+      throw new Error("expected a ProviderUnavailableError transport");
+    }
+    expect(result.transport.status).toBe(0);
+  });
+
   it("refetches when only the session state differs (dedup key separates them)", async () => {
     fetchImpl.mockImplementation(() => okResponse(QUOTE_ONLY_FIXTURE));
 
@@ -435,6 +458,17 @@ describe("getTakerTransaction", () => {
     expect(result.blocked.reason).toBe("FUNDED_TAKER_INSUFFICIENT");
     expect(result.blocked.detail.errorCode).toBe(1);
     expect("unsignedTransaction" in result).toBe(false);
+  });
+
+  it("fails closed when a transaction-bearing order lacks the blockhash context", async () => {
+    const withoutBlockhash: Record<string, unknown> = structuredClone(WITH_TAKER_FIXTURE);
+    delete withoutBlockhash.lastValidBlockHeight;
+    fetchImpl.mockImplementation(() => okResponse(withoutBlockhash));
+
+    const result = await getTakerTransaction(TAKER_INPUT, queue, fetchImpl);
+
+    expect("quote" in result).toBe(false);
+    expect("transport" in result).toBe(true);
   });
 
   it("returns the unsigned transaction and a redacted taker hash on success", async () => {
