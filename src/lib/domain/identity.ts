@@ -83,10 +83,9 @@ export async function resolveIdentity(
 
   const manifest = EVIDENCE.manifests[symbol.toLowerCase()];
   if (!manifest) {
-    throw new IdentityConflictError(
-      `no evidence manifest records identity for symbol ${symbol}`,
-      { symbol },
-    );
+    throw new IdentityConflictError(`no evidence manifest records identity for symbol ${symbol}`, {
+      symbol,
+    });
   }
 
   // The two bundled evidence legs must agree before any provider call is

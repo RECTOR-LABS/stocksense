@@ -79,7 +79,9 @@ function cgWithDetail(detail: RwaDetail): { client: CoingeckoClient; rwaCalls: s
 
 describe("resolveIdentity", () => {
   it("resolves NVDA to the manifest mint with an Ondo variant", async () => {
-    const { client, rwaCalls } = cgWithDetail(rwaDetail("nvidia", [ONDO_NVDA_TOKEN, XSTOCKS_NVDA_TOKEN]));
+    const { client, rwaCalls } = cgWithDetail(
+      rwaDetail("nvidia", [ONDO_NVDA_TOKEN, XSTOCKS_NVDA_TOKEN]),
+    );
 
     const result = await resolveIdentity("NVDA", SUPPORTED, client);
 
