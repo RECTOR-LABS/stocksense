@@ -27,6 +27,8 @@ const REQUIRED_USDC_BASE = "101000000";
 const REQUIRED_SOL_WITH_ATA = "115000";
 /** Fee + margin + measured ATA-creation rent: 105000 + 2039280 + 10000. */
 const REQUIRED_SOL_WITH_RENT = "2154280";
+/** Fee + margin + the pinned 2072800 rent assumption when a missing ATA reports unknown rent: 105000 + 2072800 + 10000. */
+const REQUIRED_SOL_UNKNOWN_RENT = "2187800";
 
 type SolanaStub = {
   client: SolanaClient;
@@ -167,6 +169,25 @@ describe("runPreflight", () => {
     expect(record.shortfall).toEqual({ usdcBase: REQUIRED_USDC_BASE, solLamports: "0" });
     // The rent figure is a labelled design assumption on the record.
     expect(record.assumptions.some((a) => a.includes("2039280"))).toBe(true);
+  });
+
+  it("uses the pinned 2072800 rent assumption when a missing ATA reports unknown rent", async () => {
+    // Out-of-contract client report (rent unknown): the brief's 2072800
+    // labelled assumption must pin the requirement, and the record must say so.
+    const { client } = makeSolana({
+      usdc: { exists: false, uiAmount: 0, baseUnits: "0", rentLamportsNeeded: null },
+      solLamports: 3_000_000,
+    });
+    const { record, blocked } = expectBlocked(await preflight(client));
+
+    expect(record.ataExists).toBe(false);
+    expect(blocked.detail.requiredSolLamports).toBe(REQUIRED_SOL_UNKNOWN_RENT);
+    // SOL stayed sufficient, so the shortfall is USDC-only — the requirement
+    // itself was met using the assumption constant.
+    expect(blocked.detail.actualSolLamports).toBe("3000000");
+    expect(record.shortfall).toEqual({ usdcBase: REQUIRED_USDC_BASE, solLamports: "0" });
+    // The assumption string records the pinned constant.
+    expect(record.assumptions.some((a) => a.includes("2072800"))).toBe(true);
   });
 
   it("blocks with both shortfalls when neither balance covers its requirement", async () => {
