@@ -1,6 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+
+import { describe, expect, it, vi } from "vitest";
 
 import { MultiplierEvidenceSchema } from "../contracts/entities";
+import { createXstocksClient } from "../providers/xstocks";
 import type { XstocksMultiplier, XstocksMultiplierHistoryRow } from "../providers/xstocks";
 import {
   evaluateMultiplier,
@@ -369,5 +373,64 @@ describe("evaluateMultiplier", () => {
     expect(parsed.conflict.hasConflict).toBe(true);
     expect(parsed.conflict.diagnostic).not.toBe("");
     expect(parsed.sources.every((s) => s.state === "unknown" || s.state === "verified")).toBe(true);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Known answer: the recorded live NVDAx pair (fixtures captured 2026-12-05),
+// fed through the real client so the gate is pinned to the normalized shapes
+// the judge path will actually hand it (never synthetic rows alone).
+// ---------------------------------------------------------------------------
+
+describe("evaluateMultiplier against the recorded live NVDAx pair", () => {
+  it("passes the captured fixture pair with continuous history and no pending event", async () => {
+    // Fixture-serving fetch stub (same pattern as providers/xstocks.test.ts;
+    // the history needle must precede the plain multiplier needle).
+    const fetchStub = vi.fn(async (input: string | URL | Request): Promise<Response> => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      const path = new URL(url).pathname;
+      const file = path.includes("/multiplier/history")
+        ? "multiplier-history.json"
+        : path.includes("/multiplier")
+          ? "multiplier.json"
+          : null;
+      if (file === null) {
+        return new Response(JSON.stringify({ error: `no fixture route for ${path}` }), {
+          status: 404,
+        });
+      }
+      return new Response(await readFile(join("fixtures", "providers", "xstocks", file), "utf8"), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    });
+    const client = createXstocksClient({
+      base: "https://xstocks.fixture.test/api/v2",
+      fetchImpl: fetchStub as unknown as typeof fetch,
+      backoff: { attempts: 1 },
+    });
+
+    const [record, history] = await Promise.all([
+      client.getMultiplier("NVDAx"),
+      client.getMultiplierHistory("NVDAx"),
+    ]);
+
+    // The recorded API state is a no-event state: the 0 sentinels map to nulls.
+    expect(record).toEqual({
+      currentMultiplier: "1.0028200945446666",
+      newMultiplier: null,
+      activationDateTime: null,
+      reason: null,
+    });
+
+    const result = evaluateMultiplier(
+      gateInput({ xstocks: record, history, onchainScaled: "1.0028200945446666" }),
+    );
+
+    expect(result.status).toBe("pass");
+    expect(result.evidence.history.continuous).toBe(true);
+    expect(result.evidence.history.previousMultiplier).toBe("1.001701196801074");
+    expect(result.evidence.api.currentMultiplier).toBe("1.0028200945446666");
+    expect(MultiplierEvidenceSchema.parse(result.evidence).history.continuous).toBe(true);
   });
 });
