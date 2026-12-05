@@ -943,8 +943,15 @@ export function offlineRoutePlan(xstocksMint: string): RoutePlanStep[] {
 }
 
 // ---------------------------------------------------------------------------
-// Runner: evidence, stop-at-first-failure, CLI
+// Runner: evidence, bounded re-roll, CLI
 // ---------------------------------------------------------------------------
+
+/**
+ * Bounded re-roll ceiling per symbol (RECTOR ruling 2026-12-05): a quote
+ * whose route fails check (2) may be re-quoted until this many attempts;
+ * every attempt is recorded and the first all-indexed route commits.
+ */
+export const MAX_QUOTE_ATTEMPTS_PER_SYMBOL = 5;
 
 export interface JupiterOrderEvidence {
   mode?: string;
@@ -965,7 +972,27 @@ export interface GateASymbolEvidence {
   mint?: string;
   jupiter?: JupiterOrderEvidence;
   route: { hops: HopResult[] };
+  /** Every bounded-re-roll quote attempt for this symbol, in order. */
+  attempts: GateAQuoteAttempt[];
   trades: Record<string, FreshnessResult>;
+}
+
+/**
+ * One bounded-re-roll quote attempt (RECTOR ruling 2026-12-05): the recorded
+ * order response with its route verification. `routePlan` is empty when the
+ * quote was refused before pool verification (e.g. a non-Metis router
+ * winner); `detail` names the refusal.
+ */
+export interface GateAQuoteAttempt {
+  /** 1-based index of this quote attempt for the symbol. */
+  attempt: number;
+  jupiter: JupiterOrderEvidence;
+  route: { hops: HopResult[] };
+  /** True when every hop of this attempt's route verified via pools/{ammKey}. */
+  ok: boolean;
+  /** First failing canonical reason when `ok` is false. */
+  reason?: string;
+  detail?: string;
 }
 
 export interface GateAEvidence {
@@ -975,6 +1002,8 @@ export interface GateAEvidence {
   ranAt: { nowUtc: string; nowEt: string };
   evaluationClock: string;
   pass: boolean;
+  /** Re-roll ceiling recorded on the file (RECTOR ruling 2026-12-05). */
+  maxQuoteAttemptsPerSymbol: number;
   identity?: IdentityResult;
   symbols: Record<string, GateASymbolEvidence>;
   resolution?: string;
@@ -1000,6 +1029,8 @@ export interface RunGateAOptions {
   apiKey?: string;
   /** Backoff tuning (test seam); defaults to the gate lib's bounded backoff. */
   backoff?: BackoffOptions;
+  /** Jupiter spacing override (test seam); live runs default to the 2.1s floor. */
+  minSpacingMs?: number;
 }
 
 export interface GateAResult {
@@ -1041,9 +1072,16 @@ function isInsideTree(treeRoot: string, candidate: string): boolean {
 /**
  * Runs Gate A checks (1)–(3) per SPEC-BE §8: canonical identity for the whole
  * catalogue, then per asset the verified route hops and variant-side trade
- * freshness. Stops at the first failed check with a `resolution` note, writes
- * the day-1 evidence file (NVDA/judge record) and per-symbol catalogue
- * evidence, and reports pass/fail. Never signs or broadcasts anything.
+ * freshness. A quote whose route fails check (2) is re-quoted up to
+ * `MAX_QUOTE_ATTEMPTS_PER_SYMBOL` times per symbol (bounded re-roll, RECTOR
+ * ruling 2026-12-05); every attempt is recorded and the first all-indexed
+ * route commits. A symbol that still fails after the ceiling — or whose
+ * variant-side trades are stale — is recorded with a resolution note while
+ * the remaining symbols still run in the same pass; the gate passes only
+ * when every symbol's checks (1)–(3) are clean. Transport failures (429
+ * after backoff, non-manual mode, provider outages) abort the whole run.
+ * Writes the day-1 evidence file (NVDA/judge record) and per-symbol catalogue
+ * evidence. Never signs or broadcasts anything.
  *
  * Throws `GateRunAborted` (no evidence written) when an offline run points at
  * the live evidence tree.
@@ -1077,10 +1115,12 @@ export async function runGateA(opts: RunGateAOptions = {}): Promise<GateAResult>
       ? `frozen fixture time ${new Date(FROZEN_FIXTURE_NOW_MS).toISOString()}`
       : "wall clock",
     pass: false,
+    maxQuoteAttemptsPerSymbol: MAX_QUOTE_ATTEMPTS_PER_SYMBOL,
     symbols: {},
   };
 
   let resolution: string | undefined;
+  const symbolFailures: string[] = [];
   try {
     if (!offline && !keyConfigured) {
       // Fail fast before any network call: a keyless live run must not go out
@@ -1100,44 +1140,92 @@ export async function runGateA(opts: RunGateAOptions = {}): Promise<GateAResult>
         abort(`check (1) identity failed for ${symbol} — ${asset?.notes.join("; ") ?? "missing"}`);
       }
       const mint = asset.mint;
-      const orderSummary = offline
-        ? ({
-            mode: "offline-fixture",
-            routingSource: "offline-fixture",
-            routePlan: offlineRoutePlan(mint),
-          } satisfies JupiterOrderEvidence)
-        : await fetchJupiterRoutePlan(mint, { backoff: opts.backoff });
-      const hops = await verifyRouteHops(orderSummary.routePlan, mint, cg);
+      // Bounded re-roll (RECTOR ruling 2026-12-05): re-quote until an
+      // all-indexed route or the per-symbol ceiling; every attempt recorded.
+      // A CG_ROUTE_POOL_MISMATCH thrown while reading the quote (non-Metis
+      // router winner, topology violation) is a refused quote, not a
+      // transport failure — it consumes an attempt and is recorded.
+      const attempts: GateAQuoteAttempt[] = [];
+      let accepted: { jupiter: JupiterOrderEvidence; hops: HopResult[] } | undefined;
+      for (let attemptNo = 1; attemptNo <= MAX_QUOTE_ATTEMPTS_PER_SYMBOL; attemptNo += 1) {
+        let orderSummary: JupiterOrderEvidence;
+        let hops: HopResult[];
+        try {
+          orderSummary = offline
+            ? ({
+                mode: "offline-fixture",
+                routingSource: "offline-fixture",
+                routePlan: offlineRoutePlan(mint),
+              } satisfies JupiterOrderEvidence)
+            : await fetchJupiterRoutePlan(mint, {
+                backoff: opts.backoff,
+                minSpacingMs: opts.minSpacingMs,
+              });
+          hops = await verifyRouteHops(orderSummary.routePlan, mint, cg);
+        } catch (err) {
+          if (err instanceof GateCheckFailure && err.reason === "CG_ROUTE_POOL_MISMATCH") {
+            attempts.push({
+              attempt: attemptNo,
+              jupiter: { routePlan: [] },
+              route: { hops: [] },
+              ok: false,
+              reason: err.reason,
+              detail: err.message,
+            });
+            continue;
+          }
+          throw err;
+        }
+        const failedHop = hops.find((hop) => !hop.ok);
+        attempts.push({
+          attempt: attemptNo,
+          jupiter: orderSummary,
+          route: { hops },
+          ok: failedHop === undefined,
+          ...(failedHop !== undefined
+            ? { reason: failedHop.reason, detail: failedHop.detail }
+            : {}),
+        });
+        if (failedHop === undefined) {
+          accepted = { jupiter: orderSummary, hops };
+          break;
+        }
+      }
+      const lastAttempt = attempts[attempts.length - 1];
       const symbolEvidence: GateASymbolEvidence = {
         symbol,
         mode: offline ? "offline-fixtures" : "live",
         pass: false,
         rwaId: asset.rwaId,
         mint,
-        jupiter: orderSummary,
-        route: { hops },
+        jupiter: accepted?.jupiter ?? lastAttempt?.jupiter ?? { routePlan: [] },
+        route: { hops: accepted?.hops ?? lastAttempt?.route.hops ?? [] },
+        attempts,
         trades: {},
       };
       evidence.symbols[symbol] = symbolEvidence;
-      const failedHop = hops.find((hop) => !hop.ok);
-      if (failedHop !== undefined) {
-        abort(
-          `check (2) route coverage failed for ${symbol} — hop ${failedHop.ammKey}: ${failedHop.reason} (${failedHop.detail ?? "unverifiable"})`,
+      if (accepted === undefined) {
+        const firstFailure = attempts.find((entry) => !entry.ok);
+        symbolFailures.push(
+          `check (2) route coverage failed for ${symbol} — ${attempts.length}/${MAX_QUOTE_ATTEMPTS_PER_SYMBOL} quote attempts contained an unverifiable route (attempt ${firstFailure?.attempt}: ${firstFailure?.reason ?? "unknown"} — ${firstFailure?.detail ?? "unverifiable"}); trades not evaluated (no verified route)`,
         );
+        continue;
       }
-      for (const hop of hops.filter((entry) => entry.variantSide)) {
+      for (const hop of accepted.hops.filter((entry) => entry.variantSide)) {
         const freshness = checkTradeFreshness(await cg.trades(hop.ammKey), nowMs);
         symbolEvidence.trades[hop.ammKey] = freshness;
         if (!freshness.ok) {
-          abort(
+          symbolFailures.push(
             `check (3) trade freshness failed for ${symbol} — pool ${hop.ammKey}: CG_STALE_TRADE (no non-anomalous trade within 24h)`,
           );
         }
       }
-      symbolEvidence.pass = true;
-      await writeCatalogueEvidence(symbol, symbolEvidence, root);
+      if (Object.values(symbolEvidence.trades).every((entry) => entry.ok)) {
+        symbolEvidence.pass = true;
+        await writeCatalogueEvidence(symbol, symbolEvidence, root);
+      }
     }
-    evidence.pass = true;
+    evidence.pass = symbolFailures.length === 0;
   } catch (err) {
     if (err instanceof GateRunAborted) resolution = err.resolution;
     else if (err instanceof GateCheckFailure) resolution = `${err.reason}: ${err.message}`;
@@ -1150,6 +1238,9 @@ export async function runGateA(opts: RunGateAOptions = {}): Promise<GateAResult>
     } else {
       resolution = err instanceof Error ? `${err.name}: ${err.message}` : String(err);
     }
+  }
+  if (resolution === undefined && symbolFailures.length > 0) {
+    resolution = symbolFailures.join("; ");
   }
   if (resolution !== undefined) evidence.resolution = resolution;
   const evidencePath = await writeEvidence("gate-a", evidence, { dir: join(root, "day-1") });

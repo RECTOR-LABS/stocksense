@@ -507,6 +507,9 @@ describe("runGateA (offline fixtures)", () => {
       expect(nvdaEvidence.jupiter.routingSource).toBe("offline-fixture");
       expect(nvdaEvidence.route.hops[0].ammKey).toBe(OFFLINE_FIXTURE.poolAmmKey);
       expect(nvdaEvidence.trades[OFFLINE_FIXTURE.poolAmmKey].ok).toBe(true);
+      // Single-attempt runs still record their one attempt (no hidden rolls).
+      expect(nvdaEvidence.attempts).toHaveLength(1);
+      expect(nvdaEvidence.attempts[0]).toMatchObject({ attempt: 1, ok: true });
 
       const day1Files = await readdir(join(root, "day-1"));
       expect(day1Files.some((f) => f.startsWith("gate-a-") && f.endsWith(".json"))).toBe(true);
@@ -515,7 +518,7 @@ describe("runGateA (offline fixtures)", () => {
     }
   });
 
-  it("stops at the first failed check with a resolution note and pass: false", async () => {
+  it("records every re-roll attempt on a failing check with a resolution note", async () => {
     const pool = readFixture<PoolFixture>("pool-hop.json");
     delete pool.data.attributes.reserve_in_usd;
     stubFetch(cgRoutes({}, { status: 200, body: pool }));
@@ -524,10 +527,16 @@ describe("runGateA (offline fixtures)", () => {
       const result = await runGateA({ offlineFixtures: true, evidenceRoot: root });
       expect(result.pass).toBe(false);
       expect(result.resolution).toContain("CG_POOL_FIELD_MISSING");
+      expect(result.resolution).toContain("5/5 quote attempts");
       const day1Files = await readdir(join(root, "day-1"));
       const day1 = JSON.parse(await readFile(join(root, "day-1", day1Files[0]), "utf8"));
       expect(day1.pass).toBe(false);
       expect(day1.resolution).toContain("CG_POOL_FIELD_MISSING");
+      expect(day1.maxQuoteAttemptsPerSymbol).toBe(5);
+      expect(day1.symbols.NVDA.attempts).toHaveLength(5);
+      expect(day1.symbols.NVDA.attempts.every((a: { ok: boolean }) => !a.ok)).toBe(true);
+      // The failed symbol writes no per-symbol catalogue evidence.
+      expect(existsSync(join(root, "catalogue", "nvda", "gate-a.json"))).toBe(false);
     } finally {
       await rm(root, { recursive: true, force: true });
     }
@@ -622,6 +631,196 @@ describe("runGateA (live guard rails)", () => {
       expect(result.pass).toBe(false);
       expect(result.resolution).toContain("CG_PROVIDER_UNAVAILABLE");
       expect(result.resolution).toContain("coingecko network failure");
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("runGateA (live bounded re-roll)", () => {
+  const DEAD_POOL = "FxtureDeadPoolFxtureDeadPoolFxtureDeadPo";
+  const ORDER_PATH = "/swap/v2/order";
+
+  /**
+   * Live stub whose Jupiter /order answers per requested output mint: the
+   * first `refusedAttemptsByMint` orders per mint win with a non-Metis router
+   * (refused before pool verification), the next `deadAttemptsByMint` route
+   * over `deadPoolKey` (404 at pools/{ammKey}), the rest over the indexed
+   * fixture pool. pools/{ammKey} documents are generated per remembered
+   * route mint so both symbols verify against their own variant pool.
+   */
+  function stubLiveFetch(opts: {
+    deadPoolKey: string;
+    deadAttemptsByMint?: Record<string, number>;
+    refusedAttemptsByMint?: Record<string, number>;
+  }): Mock<(input: string | URL | Request) => Promise<Response>> {
+    const orderCallsByMint = new Map<string, number>();
+    const poolMintByAmm = new Map<string, string>();
+    const fn = vi.fn(async (input: string | URL | Request): Promise<Response> => {
+      const u = new URL(
+        typeof input === "string" ? input : input instanceof URL ? input.href : input.url,
+      );
+      if (u.pathname.endsWith(ORDER_PATH)) {
+        const mint = u.searchParams.get("outputMint") ?? "";
+        const callNo = orderCallsByMint.get(mint) ?? 0;
+        orderCallsByMint.set(mint, callNo + 1);
+        const refusedNo = opts.refusedAttemptsByMint?.[mint] ?? 0;
+        const refused = callNo < refusedNo;
+        const dead = !refused && callNo < refusedNo + (opts.deadAttemptsByMint?.[mint] ?? 0);
+        const ammKey = refused || dead ? opts.deadPoolKey : OFFLINE_FIXTURE.poolAmmKey;
+        poolMintByAmm.set(ammKey, mint);
+        return httpReply({
+          status: 200,
+          body: {
+            mode: "manual",
+            router: refused ? "dflow" : "metis",
+            routingSource: refused ? "dflow" : "metis",
+            inAmount: "100000000",
+            outAmount: "97854123",
+            routePlan: [
+              {
+                swapInfo: {
+                  ammKey,
+                  label: "Raydium CLMM",
+                  inputMint: OFFLINE_FIXTURE.usdcMint,
+                  outputMint: mint,
+                  inAmount: "100000000",
+                  outAmount: "97854123",
+                },
+                percent: 100,
+                bps: 10000,
+                usdValue: 100.42,
+              },
+            ],
+          },
+        });
+      }
+      if (/\/pools\/[^/]+\/trades$/.test(u.pathname)) {
+        return httpReply({
+          status: 200,
+          body: readFixture<{ data: unknown[] }>("pool-trades-fresh.json"),
+        });
+      }
+      const poolMatch = /\/pools\/([^/]+)$/.exec(u.pathname);
+      if (poolMatch !== null) {
+        if (poolMatch[1] === opts.deadPoolKey) {
+          return httpReply({ status: 404, body: { error: "pool not indexed" } });
+        }
+        const baseMint = poolMintByAmm.get(poolMatch[1]) ?? OFFLINE_FIXTURE.nvdaXMint;
+        return httpReply({
+          status: 200,
+          body: makePoolDoc({
+            ammKey: poolMatch[1],
+            baseMint,
+            baseSymbol: baseMint === OFFLINE_FIXTURE.nvdaXMint ? "NVDAx" : "TSLAx",
+            quoteMint: OFFLINE_FIXTURE.usdcMint,
+            quoteSymbol: "USDC",
+          }),
+        });
+      }
+      for (const [pattern, reply] of cgRoutes()) {
+        if (pattern.test(u.href)) return httpReply(reply);
+      }
+      return httpReply({ status: 404, body: { error: "unrouted" } });
+    });
+    vi.stubGlobal("fetch", fn);
+    return fn;
+  }
+
+  function orderCallCount(fn: Mock<(input: string | URL | Request) => Promise<Response>>): number {
+    return fn.mock.calls.filter(
+      (call) => new URL(String(call[0])).pathname.endsWith(ORDER_PATH),
+    ).length;
+  }
+
+  // Trades freshness evaluates against the frozen fixture clock: the stubbed
+  // trades are the committed fixture, not wall-clock data.
+  const LIVE = {
+    apiKey: "test-key",
+    backoff: { baseMs: 1 },
+    minSpacingMs: 0,
+    nowMs: FROZEN_FIXTURE_NOW_MS,
+  };
+
+  it("commits the first all-indexed route and records every attempt", async () => {
+    const fn = stubLiveFetch({
+      deadPoolKey: DEAD_POOL,
+      deadAttemptsByMint: { [OFFLINE_FIXTURE.nvdaXMint]: 1 },
+    });
+    const root = await mkdtemp(join(tmpdir(), "gate-a-reroll-"));
+    try {
+      const result = await runGateA({ ...LIVE, symbols: ["NVDA"], evidenceRoot: root });
+      expect(result.pass).toBe(true);
+      expect(result.resolution).toBeUndefined();
+      expect(orderCallCount(fn)).toBe(2);
+      const nvda = result.evidence.symbols.NVDA;
+      expect(nvda.attempts).toHaveLength(2);
+      expect(nvda.attempts[0]).toMatchObject({ attempt: 1, ok: false, reason: "CG_ROUTE_POOL_MISMATCH" });
+      expect(nvda.attempts[0]?.detail).toContain("did not resolve via pools/{ammKey}");
+      expect(nvda.attempts[1]).toMatchObject({ attempt: 2, ok: true });
+      expect(nvda.pass).toBe(true);
+      expect(nvda.route.hops[0]?.ammKey).toBe(OFFLINE_FIXTURE.poolAmmKey);
+      expect(nvda.trades[OFFLINE_FIXTURE.poolAmmKey]?.ok).toBe(true);
+      const catalogue = JSON.parse(
+        await readFile(join(root, "catalogue", "nvda", "gate-a.json"), "utf8"),
+      );
+      expect(catalogue.attempts).toHaveLength(2);
+      const day1 = JSON.parse(await readFile(result.evidencePath as string, "utf8"));
+      expect(day1.maxQuoteAttemptsPerSymbol).toBe(5);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("exhausts the ceiling for one symbol while the other still runs in the same pass", async () => {
+    const fn = stubLiveFetch({
+      deadPoolKey: DEAD_POOL,
+      deadAttemptsByMint: { [OFFLINE_FIXTURE.nvdaXMint]: 99 },
+    });
+    const root = await mkdtemp(join(tmpdir(), "gate-a-exhaust-"));
+    try {
+      const result = await runGateA({ ...LIVE, evidenceRoot: root });
+      expect(result.pass).toBe(false);
+      expect(result.resolution).toContain("NVDA");
+      expect(result.resolution).toContain("5/5 quote attempts");
+      expect(result.resolution).toContain("CG_ROUTE_POOL_MISMATCH");
+      const nvda = result.evidence.symbols.NVDA;
+      expect(nvda.pass).toBe(false);
+      expect(nvda.attempts).toHaveLength(5);
+      expect(nvda.attempts.every((attempt) => attempt.ok === false)).toBe(true);
+      expect(nvda.trades).toEqual({});
+      // TSLA ran its own checks in the same pass and passed on attempt 1.
+      const tsla = result.evidence.symbols.TSLA;
+      expect(tsla.pass).toBe(true);
+      expect(tsla.attempts).toHaveLength(1);
+      expect(tsla.attempts[0]?.ok).toBe(true);
+      // Failed symbol: no catalogue evidence; passing symbol: evidence written.
+      expect(existsSync(join(root, "catalogue", "nvda", "gate-a.json"))).toBe(false);
+      expect(existsSync(join(root, "catalogue", "tsla", "gate-a.json"))).toBe(true);
+      // Serialized quotes: 5 NVDA attempts + 1 TSLA attempt.
+      expect(orderCallCount(fn)).toBe(6);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("records a non-Metis router winner as a refused attempt and re-quotes", async () => {
+    stubLiveFetch({
+      deadPoolKey: DEAD_POOL,
+      refusedAttemptsByMint: { [OFFLINE_FIXTURE.nvdaXMint]: 1 },
+    });
+    const root = await mkdtemp(join(tmpdir(), "gate-a-refused-"));
+    try {
+      const result = await runGateA({ ...LIVE, symbols: ["NVDA"], evidenceRoot: root });
+      expect(result.pass).toBe(true);
+      const nvda = result.evidence.symbols.NVDA;
+      expect(nvda.attempts).toHaveLength(2);
+      expect(nvda.attempts[0]).toMatchObject({ attempt: 1, ok: false, reason: "CG_ROUTE_POOL_MISMATCH" });
+      expect(nvda.attempts[0]?.detail).toContain("routed via dflow");
+      // Refused before pool verification: no hops, no route plan recorded.
+      expect(nvda.attempts[0]?.route.hops).toEqual([]);
+      expect(nvda.attempts[0]?.jupiter.routePlan).toEqual([]);
+      expect(nvda.attempts[1]?.ok).toBe(true);
     } finally {
       await rm(root, { recursive: true, force: true });
     }
