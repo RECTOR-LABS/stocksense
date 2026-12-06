@@ -13,9 +13,10 @@ import { formatCopy, UI_STRINGS } from "@/lib/copy/deck";
 
 /**
  * One provenance row: deck label left, the receipt's number right as a
- * NumericField — right-aligned tabular figures, the per-line source chip
- * (provider-derived) or app-calculated tag (app-computed), and the
- * evidence link or verbatim scheme-pointer beside the number.
+ * NumericField in `sourceDetail="text"` mode — right-aligned tabular
+ * figures, the verbatim evidence pointer beside the number, and the
+ * per-line source chip (provider-derived) or app-calculated tag
+ * (app-computed).
  */
 function ProvenanceRow({
   label,
@@ -30,7 +31,7 @@ function ProvenanceRow({
     <div className="flex flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4">
       <dt className="shrink-0 text-xs text-content-subtle">{label}</dt>
       <dd className="min-w-0 text-right">
-        <NumericField field={field} label={label} kind={kind} />
+        <NumericField field={field} label={label} kind={kind} sourceDetail="text" />
       </dd>
     </div>
   );

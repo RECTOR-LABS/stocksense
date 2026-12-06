@@ -11,10 +11,12 @@ import { UI_STRINGS } from "@/lib/copy/deck";
 /**
  * Contract-shaped numeric value (SPEC-FE §6.1, SPEC-UIUX §6): the value
  * formatted per its unit, right-aligned tabular figures, the evidence link
- * or verbatim scheme-pointer text on/adjacent to the number (Task-40
- * ruling), metadata (asOf, bases, formula version) in the tooltip, and the
- * app-computed vs provider-returned visual tag — never attributing an app
- * formula to a provider.
+ * on/adjacent to the number (Task-40 ruling: scheme pointers have no
+ * resolvable URL — default keeps the row compact with the pointer in the
+ * tooltip; `sourceDetail="text"` renders the pointer verbatim on provenance
+ * surfaces), metadata (asOf, bases, formula version) in the tooltip, and
+ * the app-computed vs provider-returned visual tag — never attributing an
+ * app formula to a provider.
  */
 
 const SOURCE_SCHEME_PROVIDER: Record<string, BadgeProvider> = {
@@ -73,9 +75,20 @@ export interface NumericFieldProps {
   /** The number's name in the surrounding view — the evidence link's accessible name. */
   label: string;
   kind?: "app" | "provider";
+  /**
+   * Verbatim scheme-pointer text beside the number (provenance surfaces).
+   * Default keeps the row compact: no dead link, the pointer travels in
+   * the tooltip.
+   */
+  sourceDetail?: "text";
 }
 
-export function NumericField({ field, label, kind = "provider" }: NumericFieldProps) {
+export function NumericField({
+  field,
+  label,
+  kind = "provider",
+  sourceDetail,
+}: NumericFieldProps) {
   const { evidenceFor, asOfLabel, priceBasisLabel, amountBasisLabel, basisSeparator, formulaLabel } =
     UI_STRINGS.numericField;
 
@@ -113,10 +126,22 @@ export function NumericField({ field, label, kind = "provider" }: NumericFieldPr
             <span>
               {formulaLabel} {field.formulaVersion}
             </span>
+            <span className="break-all">
+              {UI_STRINGS.sourceLink} {field.sourceRef}
+            </span>
           </TooltipContent>
         </Tooltip>
       </TooltipProvider>
       {kind === "provider" ? <ProviderBadge sourceRef={field.sourceRef} /> : null}
+      {sourceDetail === "text" && !isResolvableSourceRef(field.sourceRef) ? (
+        <span
+          data-slot="numeric-field-source"
+          title={`${evidenceFor} ${label}`}
+          className="max-w-full text-right font-mono text-[11px] leading-4 break-all text-content-subtle"
+        >
+          {field.sourceRef}
+        </span>
+      ) : null}
       {isResolvableSourceRef(field.sourceRef) ? (
         <a
           href={field.sourceRef}
@@ -127,15 +152,7 @@ export function NumericField({ field, label, kind = "provider" }: NumericFieldPr
         >
           <ExternalLink aria-hidden className="size-3" />
         </a>
-      ) : (
-        <span
-          data-slot="numeric-field-source"
-          title={`${evidenceFor} ${label}`}
-          className="max-w-full text-right font-mono text-[11px] leading-4 break-all text-content-subtle"
-        >
-          {field.sourceRef}
-        </span>
-      )}
+      ) : null}
     </span>
   );
 }

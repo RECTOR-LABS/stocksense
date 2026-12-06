@@ -329,4 +329,57 @@ describe("useReceipt", () => {
     await waitFor(() => expect(failed).toBe(false));
     expect(useShellStore.getState().receipt).toEqual(FIXTURE_OK_NVDA);
   });
+
+  // Edge case: refresh B starts while refresh A is in flight. A is
+  // superseded (its controller aborted) and must settle its OWN promise
+  // false — never the newer refresh's — while B resolves true.
+  it("a superseded refresh settles false without failing the newer refresh", async () => {
+    let call = 0;
+    // Assigned inside the fetch stub before the test reads it; the
+    // assertion defeats CFA narrowing across the async boundary.
+    let releaseA!: (response: Response) => void;
+    const ok = () =>
+      new Response(JSON.stringify(FIXTURE_OK_NVDA), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => {
+        call += 1;
+        // Call 2 = refresh A: held until the test releases it.
+        if (call === 2) {
+          const { promise, resolve } = Promise.withResolvers<Response>();
+          releaseA = resolve;
+          return promise;
+        }
+        return Promise.resolve(ok());
+      }),
+    );
+    act(() => useShellStore.setState({ stage: "analyzing" }));
+
+    const { result } = renderHook(() => useReceipt());
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+
+    let superseded: boolean | undefined;
+    let landed: boolean | undefined;
+    act(() => {
+      void result.current.refresh().then((value) => {
+        superseded = value;
+      });
+    });
+    act(() => {
+      void result.current.refresh().then((value) => {
+        landed = value;
+      });
+    });
+
+    // B lands while A is still held.
+    await waitFor(() => expect(landed).toBe(true));
+    expect(useShellStore.getState().receipt).toEqual(FIXTURE_OK_NVDA);
+
+    // A's response arrives after its abort: it settles false, its own promise.
+    releaseA(ok());
+    await waitFor(() => expect(superseded).toBe(false));
+  });
 });

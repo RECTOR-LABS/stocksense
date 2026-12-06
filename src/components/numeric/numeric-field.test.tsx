@@ -69,12 +69,31 @@ describe("NumericField evidence link", () => {
   });
 
   // Task-40 scheme-pointer ruling: scheme pointers have no resolvable web
-  // URL, so they render as verbatim text — never a link that cannot navigate.
-  it("renders a scheme-pointer sourceRef as pointer text, not a navigable link", () => {
+  // URL, so they never render as a navigable link. Default keeps the row
+  // compact — the pointer travels in the tooltip instead.
+  it("keeps scheme-pointer rows compact by default: no link, pointer in the tooltip", async () => {
+    const { container } = render(
+      <NumericField
+        field={{ ...PROVIDER_FIELD, sourceRef: "jupiter:/order?amount=100" }}
+        label="size impact"
+      />,
+    );
+
+    expect(screen.queryByRole("link")).toBeNull();
+    expect(container.querySelector('[data-slot="numeric-field-source"]')).toBeNull();
+
+    fireEvent.focus(container.querySelector('[data-slot="numeric-field-meta"]') as HTMLElement);
+    const tooltip = await screen.findByRole("tooltip");
+    expect(tooltip).toHaveTextContent("jupiter:/order?amount=100");
+  });
+
+  // Provenance surfaces opt into the verbatim pointer beside the number.
+  it("renders the verbatim pointer as text in sourceDetail='text' mode", () => {
     render(
       <NumericField
         field={{ ...PROVIDER_FIELD, sourceRef: "jupiter:/order?amount=100" }}
         label="size impact"
+        sourceDetail="text"
       />,
     );
 

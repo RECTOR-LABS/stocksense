@@ -19,6 +19,7 @@ async function requestReceipt(
   setReceipt: (receipt: Receipt | BlockedReceipt) => void,
   setStatus: (status: ReceiptFlowStatus) => void,
   signal: AbortSignal,
+  onSettled?: (settled: boolean) => void,
 ): Promise<void> {
   setStatus("loading");
   try {
@@ -28,19 +29,19 @@ async function requestReceipt(
     }
     const receipt = (await response.json()) as Receipt | BlockedReceipt;
     if (signal.aborted) {
-      settleRefreshResult(false);
+      onSettled?.(false);
       return;
     }
     setReceipt(receipt);
     setStatus("ready");
-    settleRefreshResult(true);
+    onSettled?.(true);
   } catch (error) {
     if (error instanceof DOMException && error.name === "AbortError") {
-      settleRefreshResult(false);
+      onSettled?.(false);
       return;
     }
     setStatus("error");
-    settleRefreshResult(false);
+    onSettled?.(false);
   }
 }
 
@@ -57,26 +58,10 @@ async function requestReceipt(
 let fetchedFlowKey: string | null = null;
 let inFlight: AbortController | null = null;
 
-/**
- * Settle flag for the in-flight refresh (Task 40): the receipt screen
- * reports Refresh through `toast.promise`, which needs the fetch's
- * outcome. `true` = the fetch landed, `false` = it failed or was
- * superseded. Never rejects, so void-style `onClick={refresh}` callers
- * stay free of unhandled rejections.
- */
-let settleRefresh: ((settled: boolean) => void) | null = null;
-
-function settleRefreshResult(settled: boolean): void {
-  const settle = settleRefresh;
-  settleRefresh = null;
-  settle?.(settled);
-}
-
 /** Test seam: clears the session-scoped single-fetch flow record. */
 export function resetReceiptFlowForTest(): void {
   fetchedFlowKey = null;
   inFlight = null;
-  settleRefresh = null;
 }
 
 /**
@@ -110,11 +95,18 @@ export function useReceipt(): {
   const [status, setStatus] = useState<ReceiptFlowStatus>("idle");
 
   const runFlow = useCallback(
-    (asset: string, amount: number) => {
+    (asset: string, amount: number, onSettled?: (settled: boolean) => void) => {
       inFlight?.abort();
       const controller = new AbortController();
       inFlight = controller;
-      void requestReceipt(asset, amount, setReceipt, setStatus, controller.signal);
+      void requestReceipt(
+        asset,
+        amount,
+        setReceipt,
+        setStatus,
+        controller.signal,
+        onSettled,
+      );
     },
     [setReceipt],
   );
@@ -129,9 +121,11 @@ export function useReceipt(): {
 
   const refresh = useCallback((): Promise<boolean> => {
     fetchedFlowKey = `${selectedAsset}:${amountUsd}`;
+    // The settle resolver rides this request's closure: a superseded
+    // refresh resolves its own promise false and can never settle a
+    // newer one (Task-40 fix round).
     const { promise: settled, resolve } = Promise.withResolvers<boolean>();
-    settleRefresh = resolve;
-    runFlow(selectedAsset, amountUsd);
+    runFlow(selectedAsset, amountUsd, resolve);
     return settled;
   }, [runFlow, selectedAsset, amountUsd]);
 
