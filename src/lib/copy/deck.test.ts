@@ -56,12 +56,20 @@ describe("banned-words scan (deck + UI strings)", () => {
   //   not reword it (SPEC-UIUX §5.4: "The UI may not improvise copy").
   const SANCTIONED_BUY_PHRASES = ["all-in buy premium", "reliable buy price"];
 
-  // Placeholders the copy may use (§5.1 parameterization; formatCopy
-  // substitutes exactly these three).
+  // Placeholders the copy may use (§5.1 parameterization plus the §6
+  // summary frames' display slots; formatCopy substitutes exactly these).
   const KNOWN_PLACEHOLDERS: Record<string, true> = {
     variant: true,
     ticker: true,
     "issuer-name": true,
+    "amount-usd": true,
+    "usdc-input": true,
+    "network-fee": true,
+    "total-outlay": true,
+    "premium-pct": true,
+    "session-label": true,
+    "reference-time": true,
+    "quote-time": true,
   };
 
   const allStrings = [...DECK_STRINGS, ...UI_STRINGS_FLAT];

@@ -20,13 +20,16 @@ export interface BlockedReceiptViewProps {
  * renders as its last close under the IEX-only label instead of a dumped
  * snapshot. Null fields render nothing — absence is never coerced into a
  * value. Detail fields the deck does not name fall back to their
- * word-spaced key; the value still renders verbatim.
+ * word-spaced key; the value still renders verbatim. `exclude` drops
+ * keys the caller renders itself (the amount screen's stale view).
  */
-function detailEntries(
+export function detailEntries(
   detail: BlockedReceipt["detail"],
+  exclude: readonly string[] = [],
 ): { label: string; value: string }[] {
   const entries: { label: string; value: string }[] = [];
   for (const [key, value] of Object.entries(detail)) {
+    if (exclude.includes(key)) continue;
     if (value === null || value === undefined) continue;
     if (key === "reference" && typeof value === "object") {
       const reference = value as { lastClose?: unknown };

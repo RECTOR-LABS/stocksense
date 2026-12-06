@@ -14,23 +14,46 @@ export type CopyEntry = BlockedCopy;
 
 export { COPY_DECK, RISK_GROUP_TEXTS };
 
-/** Asset-generic substitution context (§5.1:87: issuer-name=NVIDIA, ticker=NVDA, variant=NVDAx). */
+/**
+ * Asset-generic substitution context (§5.1:87: issuer-name=NVIDIA, ticker=NVDA,
+ * variant=NVDAx). The §6 summary frames add display slots — pre-formatted
+ * strings (amount, input, fee, outlay, premium pct, session label, UTC
+ * times) — substituted by the same mechanism; a missing slot renders
+ * visibly, never swallowed.
+ */
 export type FormatContext = {
   variant?: string;
   ticker?: string;
   issuerName?: string;
+  amountUsd?: string;
+  usdcInput?: string;
+  networkFee?: string;
+  totalOutlay?: string;
+  premiumPct?: string;
+  sessionLabel?: string;
+  referenceTime?: string;
+  quoteTime?: string;
 };
 
 const CTX_VALUE_BY_PLACEHOLDER: Record<string, keyof FormatContext> = {
   variant: "variant",
   ticker: "ticker",
   "issuer-name": "issuerName",
+  "amount-usd": "amountUsd",
+  "usdc-input": "usdcInput",
+  "network-fee": "networkFee",
+  "total-outlay": "totalOutlay",
+  "premium-pct": "premiumPct",
+  "session-label": "sessionLabel",
+  "reference-time": "referenceTime",
+  "quote-time": "quoteTime",
 };
 
 /**
- * Substitute {variant}/{ticker}/{issuer-name} in a copy string, or in all
- * three parts of a CopyEntry. Unknown placeholders — and known placeholders
- * whose context field is missing — render visibly, never swallowed.
+ * Substitute the §5.1:87 identity placeholders and the §6 summary slots in
+ * a copy string, or in all three parts of a CopyEntry. Unknown
+ * placeholders — and known placeholders whose context field is missing —
+ * render visibly, never swallowed.
  */
 export function formatCopy(text: string, ctx: FormatContext): string;
 export function formatCopy(entry: CopyEntry, ctx: FormatContext): CopyEntry;
@@ -158,6 +181,8 @@ export const UI_STRINGS = {
       requiredSolLamports: "required SOL (lamports)",
       apiValue: "xStocks multiplier",
       onchainValue: "onchain multiplier",
+      quoteAgeMs: "quote age (ms)",
+      lastGoodUpdate: "last good update",
     },
   },
 
@@ -175,6 +200,30 @@ export const UI_STRINGS = {
     copyMint: "Copy mint address",
     verifiedAlternatives: "Verified alternatives",
     quoteUnavailable: "Quote unavailable",
+  },
+
+  /** Amount screen (SPEC-FE §2 route 3; SPEC-UIUX §3.1 step 3/§6). */
+  amount: {
+    amountLabel: "Amount",
+    amountDescription:
+      "The comparison and all-in premium are computed for this USD amount.",
+    amountInvalid:
+      "Enter a USD amount between $0.01 and $100,000, with at most two decimal places.",
+    updateComparison: "Update comparison",
+    summaryExposure:
+      "For {amount-usd} of {ticker} reference exposure, the quoted route requires {usdc-input} USDC input.",
+    summaryOutlay:
+      "Externally paid network cost is {network-fee}, so total cash outlay is {total-outlay} and all-in buy premium is {premium-pct}.",
+    summaryReference:
+      "Reference: IEX ask, {session-label}, {reference-time} UTC; token quote: {quote-time} UTC.",
+    iexBidAskLabel: "IEX bid/ask",
+    allInPremiumLabel: "all-in buy premium",
+    usdcInputLabel: "USDC input",
+    networkFeeLabel: "Network fee",
+    sizeImpactLabel: "Size impact",
+    platformFeeLabel: "Platform fee",
+    notReported: "not reported",
+    lastCloseBarDateLabel: "IEX daily bar",
   },
 
   /** PreviewView (SPEC-FE §6.5): decoded transaction summary labels. */

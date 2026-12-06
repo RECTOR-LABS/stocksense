@@ -56,6 +56,16 @@ export function resetReceiptFlowForTest(): void {
 }
 
 /**
+ * Test seam: marks a flow as already fetched without fetching — the
+ * arrival path at `/amount` and `/risks` after `/compare` ran the flow
+ * (the mount effect then sees the key and stays idle).
+ */
+export function markReceiptFlowForTest(asset: string, amountUsd: number): void {
+  fetchedFlowKey = `${asset}:${amountUsd}`;
+  inFlight = null;
+}
+
+/**
  * The single-fetch contract (SPEC-FE §9): exactly one
  * `GET /api/receipt` per (asset, committed amountUsd) flow, triggered
  * when the flow enters `analyzing` and on a committed amount change.
