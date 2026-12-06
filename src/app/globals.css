@@ -1,26 +1,195 @@
+/* Hallmark · stocksense app theme (Task 29) · surface: absolute · posture: restrained · light-default consumer-finance assistant: neutral achromatic axis with inverted black/white chrome, emerald/teal accents on small marks only, values pinned by the plan's token table */
 @import "tailwindcss";
+@import "tw-animate-css";
+@import "./tokens.css";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+@custom-variant dark (&:is(.dark *));
+
+/* The composition container (SPEC-FE §1.4): the single persistent
+   shell width — 72rem, centered. */
+@utility max-w-wrapper {
+  max-width: 72rem;
+  margin-inline: auto;
 }
 
 @theme inline {
+  /* Semantic axis as utilities: bg-bg-default, text-content-muted,
+     border-border-muted, bg-success-emphasis, text-brand-strong, … */
+  --color-bg-default: var(--bg-default);
+  --color-bg-subtle: var(--bg-subtle);
+  --color-bg-muted: var(--bg-muted);
+  --color-bg-emphasis: var(--bg-emphasis);
+  --color-bg-inverted: var(--bg-inverted);
+  --color-border-muted: var(--border-muted);
+  --color-border-subtle: var(--border-subtle);
+  --color-border-default: var(--border-default);
+  --color-border-emphasis: var(--border-emphasis);
+  --color-border-inverted: var(--border-inverted);
+  --color-content-muted: var(--content-muted);
+  --color-content-subtle: var(--content-subtle);
+  --color-content-default: var(--content-default);
+  --color-content-emphasis: var(--content-emphasis);
+  --color-content-inverted: var(--content-inverted);
+  --color-success-emphasis: var(--success-emphasis);
+  --color-success-subtle: var(--success-subtle);
+  --color-warning-emphasis: var(--warning-emphasis);
+  --color-warning-subtle: var(--warning-subtle);
+  --color-attention-emphasis: var(--attention-emphasis);
+  --color-attention-subtle: var(--attention-subtle);
+  --color-destructive-emphasis: var(--destructive-emphasis);
+  --color-destructive-subtle: var(--destructive-subtle);
+  --color-brand-text: var(--brand-text);
+  --color-brand-strong: var(--brand-strong);
+  --color-brand-subtle: var(--brand-subtle);
+
+  /* shadcn base tokens */
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+  /* Radii derived from the 6px control base */
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+
+  /* Inter UI face + Bricolage Grotesque display accent */
+  --font-sans: var(--font-inter);
+  --font-display: var(--font-display);
+
+  /* Motion: one pinned ease; entrance/skeleton animations.
+     Durations stay 150–400ms except the named entrances
+     (fade-in-blur 0.5s, slide-*-fade 0.4s); skeletons loop via
+     shimmer and Tailwind's built-in pulse. */
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --animate-fade-in-blur: fade-in-blur 0.5s var(--ease-out-expo) both;
+  --animate-scale-in: scale-in 0.2s var(--ease-out-expo) both;
+  --animate-slide-up-fade: slide-up-fade 0.4s var(--ease-out-expo) both;
+  --animate-slide-down-fade: slide-down-fade 0.4s var(--ease-out-expo) both;
+  --animate-slide-left-fade: slide-left-fade 0.4s var(--ease-out-expo) both;
+  --animate-slide-right-fade: slide-right-fade 0.4s var(--ease-out-expo) both;
+  --animate-shimmer: shimmer 1.5s linear infinite;
+
+  @keyframes fade-in-blur {
+    from {
+      opacity: 0;
+      filter: blur(4px);
+    }
+    to {
+      opacity: 1;
+      filter: blur(0);
+    }
+  }
+
+  @keyframes scale-in {
+    from {
+      opacity: 0;
+      transform: scale(0.97);
+    }
+    to {
+      opacity: 1;
+      transform: scale(1);
+    }
+  }
+
+  @keyframes slide-up-fade {
+    from {
+      opacity: 0;
+      transform: translateY(2px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  @keyframes slide-down-fade {
+    from {
+      opacity: 0;
+      transform: translateY(-2px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  @keyframes slide-left-fade {
+    from {
+      opacity: 0;
+      transform: translateX(2px);
+    }
+    to {
+      opacity: 1;
+      transform: translateX(0);
+    }
+  }
+
+  @keyframes slide-right-fade {
+    from {
+      opacity: 0;
+      transform: translateX(-2px);
+    }
+    to {
+      opacity: 1;
+      transform: translateX(0);
+    }
+  }
+
+  @keyframes shimmer {
+    from {
+      background-position: 200% 0;
+    }
+    to {
+      background-position: -200% 0;
+    }
   }
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  overflow-x: clip;
+}
+
+::selection {
+  background: var(--brand-subtle);
+  color: var(--content-emphasis);
+}
+
+html {
+  scrollbar-color: var(--border-emphasis) var(--bg-default);
+  overflow-x: clip;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

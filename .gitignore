@@ -43,3 +43,6 @@ next-env.d.ts
 # lane hygiene (stocksense)
 .worktrees/
 .superpowers/
+
+# Playwright run artifacts
+test-results/
