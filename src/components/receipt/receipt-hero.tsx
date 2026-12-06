@@ -1,17 +1,26 @@
 "use client";
 
+import { motion } from "motion/react";
 import { TriangleAlert } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useCallback, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
 import { BlockedReceiptView } from "@/components/blocked/blocked-receipt-view";
 import { TransportError } from "@/components/blocked/transport-error";
-import { DataSourceBadge } from "@/components/providers/data-source-badge";
+import { CategoryBar } from "@/components/charts/category-bar";
 import {
   formatFieldValue,
   isResolvableSourceRef,
 } from "@/components/numeric/numeric-field";
+import {
+  EASE_OUT_EXPO,
+  ENTRANCE_TICK_MS,
+  ENTRANCE_TICKS,
+  ENTRANCE_TOTAL_MS,
+  easeOutExpo,
+  useEntranceMotion,
+} from "@/components/motion/entrance";
 import { ProvenancePanel, ProvenanceSkeleton } from "@/components/receipt/provenance-table";
 import { TermsDialog } from "@/components/terms/terms-dialog";
 import { SessionPill } from "@/components/session/session-pill";
@@ -44,6 +53,13 @@ const USD_CENTS = new Intl.NumberFormat("en-US", {
   minimumFractionDigits: 2,
   maximumFractionDigits: 2,
 });
+
+/** USDC is the quote's cash leg: 6 raw decimals (ADR-008 inputUSDC). */
+const USDC_DECIMALS = 1e6;
+
+/** The delta badge's dimmed resting pose while the count runs, and its settled one. */
+const BADGE_PRE_SETTLE = { opacity: 0.45, scale: 0.94 };
+const BADGE_SETTLED = { opacity: 1, scale: 1 };
 
 /**
  * Evidence affordance for a number the hero renders directly: a real link
@@ -101,6 +117,14 @@ function WarningBanner({ children }: { children: ReactNode }) {
  * (a reference trend would be the underlying's, which this surface never
  * shows).
  *
+ * The assembling moment (SPEC-UIUX §15, Task 47): while `entrancePlaying`,
+ * the outlay value counts up in an aria-hidden presentational layer over
+ * the already-rendered final number, the composition bar's segments grow
+ * and its chips pop, and the delta badge settles after the count. Motion
+ * is never essential — the final values are in the DOM from the first
+ * paint, and the caller skips the moment (reduced motion, stale/expired
+ * arrival, interruption) by leaving `entrancePlaying` false.
+ *
  * The §13 `stale` row: when `stale` is set the inline notice renders above
  * the numbers, the values dim, the forward CTA disables, and "Re-run
  * analysis" replaces it as the primary; once `expired`, "Refresh" is the
@@ -110,6 +134,7 @@ function ReceiptHero({
   receipt,
   stale = false,
   expired = false,
+  entrancePlaying = false,
   onRerun,
   onRefresh,
   onPreview,
@@ -118,6 +143,8 @@ function ReceiptHero({
   receipt: Receipt;
   stale?: boolean;
   expired?: boolean;
+  /** The assembling moment's gate (SPEC-UIUX §15): true while it plays. */
+  entrancePlaying?: boolean;
   onRerun: () => void;
   onRefresh: () => void;
   onPreview: () => void;
@@ -130,6 +157,44 @@ function ReceiptHero({
       ? USD_WHOLE.format(receipt.amountUsd)
       : USD_CENTS.format(receipt.amountUsd),
   };
+
+  // The presentational count-up (§15 step 1): an aria-hidden layer over a
+  // real value that is in the DOM from the first paint — the number never
+  // depends on animation frames, and the layer's last tick hands over.
+  const [countText, setCountText] = useState<string | null>(null);
+  const [countDone, setCountDone] = useState(false);
+  useEffect(() => {
+    if (!entrancePlaying) {
+      setCountText(null);
+      setCountDone(false);
+      return;
+    }
+    const total = premium.totalCashOutlay.value;
+    // The layer exists from the first playing paint: the count starts at 0.
+    setCountText(USD_CENTS.format(total * easeOutExpo(0)));
+    let tick = 0;
+    const interval = setInterval(() => {
+      tick += 1;
+      if (tick >= ENTRANCE_TICKS) {
+        clearInterval(interval);
+        setCountText(null);
+        setCountDone(true);
+        return;
+      }
+      setCountText(USD_CENTS.format(total * easeOutExpo(tick / ENTRANCE_TICKS)));
+    }, ENTRANCE_TICK_MS);
+    return () => clearInterval(interval);
+  }, [entrancePlaying, premium.totalCashOutlay.value]);
+
+  const badgeClassName =
+    "inline-flex items-center rounded-full bg-brand-subtle px-2 py-0.5 text-xs font-medium tabular-nums text-brand-text";
+  const badgeValue = formatFieldValue(premium.allInBuyPremiumPct);
+
+  // The all-in split under the hero's numbers (§15 step 2): the same
+  // composition buckets the /amount screen shows, derived from the
+  // receipt's own quote and outlay.
+  const inputUsdc = Number(receipt.quote.inAmountBase) / USDC_DECIMALS;
+  const totalOutlay = premium.totalCashOutlay.value;
 
   return (
     <div
@@ -156,8 +221,20 @@ function ReceiptHero({
           {UI_STRINGS.receipt.totalCashOutlayLabel}
         </span>
         <div data-slot="receipt-headline" className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-          <span className="font-mono text-3xl tabular-nums text-content-emphasis">
+          <span className="relative font-mono text-3xl tabular-nums text-content-emphasis">
             {formatFieldValue(premium.totalCashOutlay)}
+            {/* The count layer masks the value beneath with the hero
+                card's own surface color (--card resolves to --bg-muted)
+                until the count hands over. */}
+            {countText !== null ? (
+              <span
+                aria-hidden
+                data-slot="choreography-count"
+                className="absolute inset-0 bg-bg-muted text-left"
+              >
+                {countText}
+              </span>
+            ) : null}
           </span>
           <EvidencePointer
             sourceRef={premium.totalCashOutlay.sourceRef}
@@ -170,12 +247,21 @@ function ReceiptHero({
         <span className="text-sm text-content-subtle">
           {UI_STRINGS.amount.allInPremiumLabel}
         </span>
-        <span
-          data-slot="premium-delta-badge"
-          className="inline-flex items-center rounded-full bg-brand-subtle px-2 py-0.5 text-xs font-medium tabular-nums text-brand-text"
-        >
-          {formatFieldValue(premium.allInBuyPremiumPct)}
-        </span>
+        {entrancePlaying ? (
+          <motion.span
+            data-slot="premium-delta-badge"
+            className={badgeClassName}
+            initial={BADGE_PRE_SETTLE}
+            animate={countDone ? BADGE_SETTLED : BADGE_PRE_SETTLE}
+            transition={{ duration: 0.35, ease: EASE_OUT_EXPO }}
+          >
+            {badgeValue}
+          </motion.span>
+        ) : (
+          <span data-slot="premium-delta-badge" className={badgeClassName}>
+            {badgeValue}
+          </span>
+        )}
       </div>
 
       <p
@@ -187,42 +273,62 @@ function ReceiptHero({
         {formatCopy(UI_STRINGS.receipt.exposureLine, ctx)}
       </p>
 
-      <div className="mt-auto flex flex-wrap items-center gap-2">
-        {expired ? (
+      <div className="mt-auto flex flex-col gap-4">
+        <div className={cn(stale && "opacity-60")}>
+          <CategoryBar
+            choreograph={entrancePlaying}
+            segments={[
+              {
+                label: UI_STRINGS.amount.usdcInputLabel,
+                value: inputUsdc,
+                sourceChip: { provider: "jupiter" },
+              },
+              {
+                label: UI_STRINGS.amount.networkFeeLabel,
+                value: totalOutlay - inputUsdc,
+                sourceChip: { provider: "solana" },
+              },
+            ]}
+            total={totalOutlay}
+          />
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {expired ? (
+            <Button
+              type="button"
+              onClick={onRefresh}
+              className="focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 active:opacity-70"
+            >
+              {UI_STRINGS.refresh}
+            </Button>
+          ) : stale ? (
+            <Button
+              type="button"
+              onClick={onRerun}
+              className="focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 active:opacity-70"
+            >
+              {UI_STRINGS.rerunAnalysis}
+            </Button>
+          ) : null}
           <Button
             type="button"
-            onClick={onRefresh}
+            onClick={onPreview}
+            disabled={stale}
+            variant={stale ? "outline" : undefined}
             className="focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 active:opacity-70"
           >
-            {UI_STRINGS.refresh}
+            {UI_STRINGS.previewUnsignedTransaction}
           </Button>
-        ) : stale ? (
+          <TermsDialog symbol={receipt.variant.underlying.symbol} />
           <Button
             type="button"
-            onClick={onRerun}
+            variant="outline"
+            onClick={onDoNothing}
             className="focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 active:opacity-70"
           >
-            {UI_STRINGS.rerunAnalysis}
+            {UI_STRINGS.doNothing}
           </Button>
-        ) : null}
-        <Button
-          type="button"
-          onClick={onPreview}
-          disabled={stale}
-          variant={stale ? "outline" : undefined}
-          className="focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 active:opacity-70"
-        >
-          {UI_STRINGS.previewUnsignedTransaction}
-        </Button>
-        <TermsDialog symbol={receipt.variant.underlying.symbol} />
-        <Button
-          type="button"
-          variant="outline"
-          onClick={onDoNothing}
-          className="focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 active:opacity-70"
-        >
-          {UI_STRINGS.doNothing}
-        </Button>
+        </div>
       </div>
     </div>
   );
@@ -253,10 +359,18 @@ function ReceiptSkeleton({ loading }: { loading: boolean }) {
         <Skeleton className="h-5 w-20 rounded-full" />
       </div>
       <Skeleton className="h-[23px] w-full" />
-      <div className="mt-auto flex flex-wrap items-center gap-2">
-        <Skeleton className="h-9 w-[230px]" />
-        <Skeleton className="h-9 w-[169px]" />
-        <Skeleton className="h-9 w-[107px]" />
+      <div className="mt-auto flex flex-col gap-4">
+        <div className="flex flex-col gap-2">
+          {/* The composition bar's reserved footprint: the h-2 mark strip
+              plus its one-line legend (Task 45 no-layout-shift rule). */}
+          <Skeleton className="h-2 w-full" />
+          <Skeleton className="h-4 w-56" />
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Skeleton className="h-9 w-[230px]" />
+          <Skeleton className="h-9 w-[169px]" />
+          <Skeleton className="h-9 w-[107px]" />
+        </div>
       </div>
       {loading ? (
         <p className="text-sm text-content-subtle">{UI_STRINGS.queueSkeleton}</p>
@@ -270,13 +384,17 @@ function ReceiptSkeleton({ loading }: { loading: boolean }) {
  * receipt's decision moment — no screen re-runs the pipeline (SPEC-FE §9).
  * Hero (headline, delta badge, warnings, equal-weight actions) beside the
  * provenance panel; a blocked receipt renders `BlockedReceiptView` as the
- * full stage. Refresh re-runs the one receipt fetch and reports through
- * `toast.promise`. The expiry countdown (§4.4) drives the ruled policy:
- * at `expiresAt − 5s` the stale notice appears, the forward CTA disables,
- * and exactly one refetch runs under it; past expiry, Refresh is the
- * single action. While the stale episode's refetch is in flight the
- * receipt keeps rendering — the skeleton would erase the numbers the
- * notice is about.
+ * full stage. On arriving with a fresh receipt the assembling moment plays
+ * once (SPEC-UIUX §15): the headline counts up, the composition bar grows,
+ * chips pop, the badge settles, and the provenance rows cascade — skipped
+ * entirely under reduced motion or a stale/expired arrival, and completed
+ * instantly by any interaction with the receipt stage. Refresh re-runs the
+ * one receipt fetch and reports through `toast.promise`. The expiry
+ * countdown (§4.4) drives the ruled policy: at `expiresAt − 5s` the stale
+ * notice appears, the forward CTA disables, and exactly one refetch runs
+ * under it; past expiry, Refresh is the single action. While the stale
+ * episode's refetch is in flight the receipt keeps rendering — the
+ * skeleton would erase the numbers the notice is about.
  */
 export function ReceiptScreen() {
   const selectedAsset = useShellStore((state) => state.selectedAsset);
@@ -294,6 +412,25 @@ export function ReceiptScreen() {
   const blocked = receipt?.status === "blocked" ? receipt : null;
   const loading = status === "loading";
   const pending = receipt === undefined || (loading && !stale);
+
+  // The assembling moment (SPEC-UIUX §15): it plays once per mount, for a
+  // fresh receipt, only when the OS allows motion. Any interaction with
+  // the receipt stage completes it instantly; refreshes that swap the
+  // receipt never replay it.
+  const entranceAllowed = useEntranceMotion();
+  const [entrancePlaying, setEntrancePlaying] = useState(false);
+  const entranceStartedRef = useRef(false);
+  useEffect(() => {
+    if (!ok || entranceStartedRef.current) return;
+    entranceStartedRef.current = true;
+    if (entranceAllowed && !stale && !expired) setEntrancePlaying(true);
+  }, [ok, entranceAllowed, stale, expired]);
+  useEffect(() => {
+    if (!entrancePlaying) return;
+    const timer = setTimeout(() => setEntrancePlaying(false), ENTRANCE_TOTAL_MS);
+    return () => clearTimeout(timer);
+  }, [entrancePlaying]);
+  const completeEntrance = useCallback(() => setEntrancePlaying(false), []);
 
   const refreshWithToast = useCallback(() => {
     const refreshOutcome = refresh().then((settled) => {
@@ -313,6 +450,9 @@ export function ReceiptScreen() {
     <>
       <StageSection
         area="header"
+        onPointerDown={completeEntrance}
+        onClick={completeEntrance}
+        onKeyDown={completeEntrance}
         className="flex flex-wrap items-center justify-between gap-3"
       >
         <h1 className="text-2xl font-semibold tracking-tight text-content-emphasis">
@@ -341,6 +481,9 @@ export function ReceiptScreen() {
 
       <StageSection
         area="hero"
+        onPointerDown={completeEntrance}
+        onClick={completeEntrance}
+        onKeyDown={completeEntrance}
         className="min-h-0"
         data-slot="receipt-live"
         aria-live="polite"
@@ -358,6 +501,7 @@ export function ReceiptScreen() {
             receipt={ok}
             stale={stale}
             expired={expired}
+            entrancePlaying={entrancePlaying}
             onRerun={refreshWithToast}
             onRefresh={refreshWithToast}
             onPreview={() => router.push(PREVIEW_ROUTE)}
@@ -366,11 +510,17 @@ export function ReceiptScreen() {
         ) : null}
       </StageSection>
 
-      <StageSection area="evidence" className="min-h-0">
+      <StageSection
+        area="evidence"
+        onPointerDown={completeEntrance}
+        onClick={completeEntrance}
+        onKeyDown={completeEntrance}
+        className="min-h-0"
+      >
         {pending ? (
           <ProvenanceSkeleton />
         ) : ok ? (
-          <ProvenancePanel receipt={ok} />
+          <ProvenancePanel receipt={ok} choreograph={entrancePlaying} />
         ) : null}
       </StageSection>
     </>

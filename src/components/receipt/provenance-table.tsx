@@ -1,6 +1,9 @@
 "use client";
 
+import { motion } from "motion/react";
+
 import { NumericField } from "@/components/numeric/numeric-field";
+import { EASE_OUT_EXPO } from "@/components/motion/entrance";
 import {
   Accordion,
   AccordionContent,
@@ -14,13 +17,14 @@ import { formatCopy, UI_STRINGS } from "@/lib/copy/deck";
 import { cn } from "cn";
 
 /**
- * One provenance row: deck label left, the receipt's number right as a
- * NumericField in `sourceDetail="text"` mode — right-aligned tabular
- * figures, the verbatim evidence pointer beside the number, and the
- * per-line source chip (provider-derived) or app-calculated tag
- * (app-computed).
+ * One provenance row's dt/dd pair: deck label left, the receipt's number
+ * right as a NumericField in `sourceDetail="text"` mode — right-aligned
+ * tabular figures, the verbatim evidence pointer beside the number, and
+ * the per-line source chip (provider-derived) or app-calculated tag
+ * (app-computed). The pair renders inside the row's single wrapper div so
+ * the `dl` keeps only properly-ordered dt/dd groups (axe definition-list).
  */
-function ProvenanceRow({
+function ProvenanceRowItems({
   label,
   field,
   kind,
@@ -30,14 +34,18 @@ function ProvenanceRow({
   kind: "app" | "provider";
 }) {
   return (
-    <div className="flex flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4">
+    <>
       <dt className="shrink-0 text-xs text-content-subtle">{label}</dt>
       <dd className="min-w-0 text-right">
         <NumericField field={field} label={label} kind={kind} sourceDetail="text" />
       </dd>
-    </div>
+    </>
   );
 }
+
+/** The row wrapper's classes — one box whether it animates in or not. */
+const PROVENANCE_ROW_CLASS =
+  "flex flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4";
 
 /**
  * The receipt's integrity section: the asOf/expiresAt timestamps always
@@ -102,11 +110,72 @@ function IntegritySection({ receipt }: { receipt: Receipt }) {
  * The evidence panel (SPEC-FE §2 route 5): the decision receipt's provenance
  * mini-table — every number a NumericField with its per-line source chip —
  * plus the collapsed integrity section. Nullable diagnostics render only
- * when the receipt carries them (honest absence, never a zero).
+ * when the receipt carries them (honest absence, never a zero). The
+ * receipt's assembling moment (Task 47) cascades the rows in top-to-bottom
+ * while the caller keeps its entrance playing; the rows are plain markup
+ * before and after it.
  */
-export function ProvenancePanel({ receipt }: { receipt: Receipt }) {
+export function ProvenancePanel({
+  receipt,
+  choreograph = false,
+}: {
+  receipt: Receipt;
+  choreograph?: boolean;
+}) {
   const { premium, quote } = receipt;
   const labels = UI_STRINGS.receipt.provenance;
+
+  const rows: Array<{ key: string; label: string; field: NumericFieldData; kind: "app" | "provider" }> = [
+    {
+      key: "reference-value",
+      label: labels.referenceValue,
+      field: premium.referenceValue,
+      kind: "provider",
+    },
+    {
+      key: "market-price",
+      label: formatCopy(labels.marketPrice, { variant: receipt.variant.rawSymbol }),
+      field: quote.price,
+      kind: "provider",
+    },
+    // The §6 metric name — the sanctioned deck label shared with /amount.
+    {
+      key: "all-in-premium",
+      label: UI_STRINGS.amount.allInPremiumLabel,
+      field: premium.allInBuyPremiumPct,
+      kind: "app",
+    },
+    ...(premium.diagnostics.sizeImpactPct
+      ? [
+          {
+            key: "size-impact",
+            label: labels.sizeImpact,
+            field: premium.diagnostics.sizeImpactPct,
+            kind: "provider" as const,
+          },
+        ]
+      : []),
+    ...(premium.diagnostics.platformFee
+      ? [
+          {
+            key: "platform-fee",
+            label: labels.platformFee,
+            field: premium.diagnostics.platformFee,
+            kind: "provider" as const,
+          },
+        ]
+      : []),
+    ...(premium.lastCloseComparisonPct
+      ? [
+          {
+            key: "last-close",
+            label: labels.lastCloseComparison,
+            field: premium.lastCloseComparisonPct,
+            kind: "app" as const,
+          },
+        ]
+      : []),
+  ];
 
   return (
     <div
@@ -118,43 +187,28 @@ export function ProvenancePanel({ receipt }: { receipt: Receipt }) {
       </h2>
 
       <dl className="flex flex-col gap-3">
-        <ProvenanceRow
-          label={labels.referenceValue}
-          field={premium.referenceValue}
-          kind="provider"
-        />
-        <ProvenanceRow
-          label={formatCopy(labels.marketPrice, { variant: receipt.variant.rawSymbol })}
-          field={quote.price}
-          kind="provider"
-        />
-        {/* The §6 metric name — the sanctioned deck label shared with /amount. */}
-        <ProvenanceRow
-          label={UI_STRINGS.amount.allInPremiumLabel}
-          field={premium.allInBuyPremiumPct}
-          kind="app"
-        />
-        {premium.diagnostics.sizeImpactPct ? (
-          <ProvenanceRow
-            label={labels.sizeImpact}
-            field={premium.diagnostics.sizeImpactPct}
-            kind="provider"
-          />
-        ) : null}
-        {premium.diagnostics.platformFee ? (
-          <ProvenanceRow
-            label={labels.platformFee}
-            field={premium.diagnostics.platformFee}
-            kind="provider"
-          />
-        ) : null}
-        {premium.lastCloseComparisonPct ? (
-          <ProvenanceRow
-            label={labels.lastCloseComparison}
-            field={premium.lastCloseComparisonPct}
-            kind="app"
-          />
-        ) : null}
+        {rows.map((row, index) =>
+          choreograph ? (
+            <motion.div
+              key={row.key}
+              data-slot="provenance-row"
+              className={PROVENANCE_ROW_CLASS}
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{
+                duration: 0.3,
+                ease: EASE_OUT_EXPO,
+                delay: 0.2 + index * 0.09,
+              }}
+            >
+              <ProvenanceRowItems label={row.label} field={row.field} kind={row.kind} />
+            </motion.div>
+          ) : (
+            <div key={row.key} data-slot="provenance-row" className={PROVENANCE_ROW_CLASS}>
+              <ProvenanceRowItems label={row.label} field={row.field} kind={row.kind} />
+            </div>
+          ),
+        )}
       </dl>
 
       <IntegritySection receipt={receipt} />
