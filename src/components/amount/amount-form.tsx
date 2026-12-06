@@ -185,11 +185,11 @@ function PremiumSummary({ receipt, ticker }: { receipt: Receipt; ticker: string 
         </InlineBanner>
       ) : null}
 
-      <p className="max-w-prose text-base leading-relaxed text-content-emphasis">
+      <p className="max-w-prose text-base leading-relaxed tabular-nums text-content-emphasis">
         {formatCopy(UI_STRINGS.amount.summaryExposure, ctx)}{" "}
         {formatCopy(UI_STRINGS.amount.summaryOutlay, ctx)}
       </p>
-      <p className="text-sm text-content-subtle">
+      <p className="text-sm tabular-nums text-content-subtle">
         {formatCopy(UI_STRINGS.amount.summaryReference, ctx)}
       </p>
 
