@@ -6,6 +6,7 @@ import { useState, type FormEvent, type ReactNode } from "react";
 
 import {
   BlockedReceiptView,
+  blockedCopyCtx,
   detailEntries,
 } from "@/components/blocked/blocked-receipt-view";
 import { TransportError } from "@/components/blocked/transport-error";
@@ -521,7 +522,7 @@ export function AmountForm() {
             onRefresh={refresh}
           />
         ) : otherBlocked ? (
-          <BlockedReceiptView receipt={otherBlocked} ctx={{ ticker: selectedAsset }} />
+          <BlockedReceiptView receipt={otherBlocked} ctx={blockedCopyCtx(selectedAsset)} />
         ) : null}
       </StageSection>
 

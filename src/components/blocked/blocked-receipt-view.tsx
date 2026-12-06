@@ -15,6 +15,18 @@ export interface BlockedReceiptViewProps {
 }
 
 /**
+ * The block-copy context built from the selected asset alone. Blocked
+ * receipts carry no identity fields (SPEC-BE §6), so the deck's
+ * {ticker}/{variant} slots substitute from the asset symbol and its
+ * xstocks variant convention (`${ticker}x`, the only evidenced rawSymbol
+ * shape). A missing slot renders visibly by deck design — this helper
+ * exists so every blocked surface substitutes instead.
+ */
+export function blockedCopyCtx(ticker: string): FormatContext {
+  return { ticker, variant: `${ticker}x` };
+}
+
+/**
  * Detail entries in insertion order, every value verbatim (SPEC-UIUX
  * §5.4): the failing amm key, newest trade timestamp, actual/required
  * balances, both multiplier values. STALE_REFERENCE's `reference` object

@@ -4,7 +4,7 @@ import { TriangleAlert } from "lucide-react";
 import { useRouter } from "next/navigation";
 import type { ReactNode } from "react";
 
-import { BlockedReceiptView } from "@/components/blocked/blocked-receipt-view";
+import { BlockedReceiptView, blockedCopyCtx } from "@/components/blocked/blocked-receipt-view";
 import { TransportError } from "@/components/blocked/transport-error";
 import { DataSourceBadge } from "@/components/providers/data-source-badge";
 import { SessionPill } from "@/components/session/session-pill";
@@ -301,7 +301,7 @@ export function RisksScreen() {
             </RisksSkeleton>
           )
         ) : blocked ? (
-          <BlockedReceiptView receipt={blocked} ctx={{ ticker: selectedAsset }} />
+          <BlockedReceiptView receipt={blocked} ctx={blockedCopyCtx(selectedAsset)} />
         ) : ok ? (
           <div className="flex h-full flex-col gap-4" data-slot="risks-content">
             <h2 className="text-lg font-semibold tracking-tight text-content-emphasis">

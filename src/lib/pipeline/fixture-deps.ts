@@ -12,6 +12,11 @@
  * Scenarios served over HTTP, keyed by the requested asset:
  * - NVDA → the recorded ok path (fresh trade evidence, funded preflight,
  *   comparison + $25 + taker orders over the pinned $100 judge path).
+ * - NVDA at `amountUsd=500` → the unfunded-preview scenario: the same ok
+ *   path over a coherent $500 order shape whose preflight requirement
+ *   exceeds the funded demo taker's balance, so the shortfall rides the
+ *   ok receipt and `POST /api/preview` composes the honest
+ *   FUNDED_TAKER_INSUFFICIENT block (Task 49 failure-path evidence).
  * - TSLA → the honest CG_STALE_TRADE block: the pipeline's own route gate
  *   fails the 24h trade-evidence window and composes the deck-filled 200
  *   BlockedReceipt — the viewport evidence drives a real blocked state.
@@ -41,6 +46,17 @@ import type { PipelineDeps } from "./receipt-pipeline";
 /** The $25 size-impact diagnostic quote (the pinned min-size payload). */
 const MIN_QUOTE_BASE = "25000000";
 const MIN_QUOTE_OUT_BASE = "125200";
+/**
+ * The unfunded-preview scenario (Task 49): a coherent $500.00 flow —
+ * 501.20 USDC in, 2.5 display token out at the $200 reference ask. Its
+ * preflight requirement ($500.00 + the $1.00 design buffer) exceeds the
+ * funded demo taker's 250.00 USDC balance, so the shortfall rides the ok
+ * receipt (SPEC-BE §7) and the preview flow composes the honest
+ * FUNDED_TAKER_INSUFFICIENT block with actual/required detail.
+ */
+const UNFUNDED_FLOW_BASE = "500000000";
+const UNFUNDED_FLOW_IN_BASE = "501200000";
+const UNFUNDED_FLOW_OUT_BASE = "2500000";
 /** The taker transaction pays the same output the order promises. */
 const TAKER_OUT_AMOUNT_BASE = "500000";
 /** Taker blockhash validity — strictly above the fake's block height. */
@@ -143,6 +159,13 @@ export function buildFixtureDeps(): PipelineDeps {
             routePlanAmmKey: ammKey,
             inAmount: MIN_QUOTE_BASE,
             outAmount: MIN_QUOTE_OUT_BASE,
+          });
+        }
+        if (amount === UNFUNDED_FLOW_BASE) {
+          return orderBody(outputMint, {
+            routePlanAmmKey: ammKey,
+            inAmount: UNFUNDED_FLOW_IN_BASE,
+            outAmount: UNFUNDED_FLOW_OUT_BASE,
           });
         }
         return orderBody(outputMint, { routePlanAmmKey: ammKey });

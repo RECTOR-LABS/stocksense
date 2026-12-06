@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
-import { BlockedReceiptView } from "@/components/blocked/blocked-receipt-view";
+import { BlockedReceiptView, blockedCopyCtx } from "@/components/blocked/blocked-receipt-view";
 import { TransportError } from "@/components/blocked/transport-error";
 import { CategoryBar } from "@/components/charts/category-bar";
 import {
@@ -500,7 +500,7 @@ export function ReceiptScreen() {
             <ReceiptSkeleton loading={loading} />
           )
         ) : blocked ? (
-          <BlockedReceiptView receipt={blocked} ctx={{ ticker: selectedAsset }} />
+          <BlockedReceiptView receipt={blocked} ctx={blockedCopyCtx(selectedAsset)} />
         ) : ok ? (
           <ReceiptHero
             receipt={ok}
