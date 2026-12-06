@@ -1,0 +1,60 @@
+{
+  "_capture": {
+    "note": "Modeled on docs.alpaca.markets (verified 2026-12-05): the PRE_MARKET semantics determination fetches the previous session's (2026-12-04) IEX trade tape (GET /v2/stocks/NVDA/trades?feed=iex) in two windows bounded by that session's calendar row — regular hours 09:30-16:00 ET and extended hours 16:00-20:00 ET — and compares each window's last trade with prevDailyBar.c from snapshot-premarket.json. The last regular-hours trade prints 186.20, equal to prevDailyBar.c, so the determination returns previous_regular_close; the last extended-hours trade (186.33) differs. Sanitized prices on the same scale as the companion snapshot fixtures.",
+    "checkpoint": "pre_market",
+    "sessionDateEt": "2026-12-04",
+    "regularWindowEt": { "start": "09:30", "end": "16:00" },
+    "extendedWindowEt": { "start": "16:00", "end": "20:00" }
+  },
+  "trades": [
+    {
+      "t": "2026-12-04T14:31:02Z",
+      "x": "V",
+      "p": 185.9,
+      "s": 100,
+      "c": ["@"],
+      "z": "C"
+    },
+    {
+      "t": "2026-12-04T17:45:10Z",
+      "x": "V",
+      "p": 186.05,
+      "s": 250,
+      "c": ["@"],
+      "z": "C"
+    },
+    {
+      "t": "2026-12-04T20:59:59Z",
+      "x": "V",
+      "p": 186.2,
+      "s": 180,
+      "c": ["@"],
+      "i": 88412,
+      "z": "C"
+    },
+    {
+      "t": "2026-12-04T21:30:00Z",
+      "x": "V",
+      "p": 186.31,
+      "s": 90,
+      "c": ["@"],
+      "z": "C"
+    },
+    {
+      "t": "2026-12-04T23:15:44Z",
+      "x": "V",
+      "p": 186.35,
+      "s": 60,
+      "c": ["@"],
+      "z": "C"
+    },
+    {
+      "t": "2026-12-05T00:45:12Z",
+      "x": "V",
+      "p": 186.33,
+      "s": 40,
+      "c": ["@"],
+      "z": "C"
+    }
+  ]
+}

@@ -1,0 +1,50 @@
+{
+  "description": "Sanitized Jupiter Swap v2 /order quote-only response (no taker): the comparison payload Task 23 builds the ExecutableQuote from. Recorded placeholder amounts over public token constants and the sanitized two-hop route shape of routeplan-two-hop.json; transaction is null without a taker and no key material is present. Field shapes follow the live Task-7 capture (order-live-routeplan.json repeatProbe): priceImpactPct arrives as a string, prioritizationFeeLamports as a number, platformFee as the provider fee-config object (a diagnostic, never summed into the all-in total per ADR-008). lastValidBlockHeight is omitted here exactly as the live no-taker capture recorded — per the 2026-12-06 ruling the comparison quote carries null, never a fabricated value; requestId is a recorded placeholder.",
+  "mode": "manual",
+  "router": "metis",
+  "routingSource": "metis",
+  "swapMode": "ExactIn",
+  "swapType": "aggregator",
+  "gasless": false,
+  "inAmount": "100000000",
+  "outAmount": "984431",
+  "feeBps": 10,
+  "feeMint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+  "platformFee": {
+    "feeBps": 10,
+    "feeMint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
+  },
+  "priceImpactPct": "0.005944174562300694",
+  "taker": null,
+  "prioritizationFeeLamports": 0,
+  "transaction": null,
+  "requestId": "fixture-request-id-order-quote-only",
+  "routePlan": [
+    {
+      "swapInfo": {
+        "ammKey": "FxtureTwoHopAmm111111111111111111111111111111",
+        "label": "Raydium CLMM",
+        "inputMint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+        "outputMint": "So11111111111111111111111111111111111111112",
+        "inAmount": "100000000",
+        "outAmount": "588235291"
+      },
+      "percent": 100,
+      "bps": 10000,
+      "usdValue": 100
+    },
+    {
+      "swapInfo": {
+        "ammKey": "FxtureTwoHopAmm222222222222222222222222222222",
+        "label": "Raydium CLMM",
+        "inputMint": "So11111111111111111111111111111111111111112",
+        "outputMint": "FxtureNVDaXMintFxtureNVDaXMint11111",
+        "inAmount": "588235291",
+        "outAmount": "984431"
+      },
+      "percent": 100,
+      "bps": 10000,
+      "usdValue": 100.45
+    }
+  ]
+}

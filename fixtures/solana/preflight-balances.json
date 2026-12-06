@@ -1,0 +1,41 @@
+{
+  "description": "Sanitized Solana RPC responses for the Gate B funded-taker preflight (offline fixtures). Values are fixture data, not a real wallet. The fixture taker holds a funded USDC ATA and no output-mint (NVDAx) token account, so the preflight's ATA-rent term is exercised on the passing run.",
+  "taker": "HWgropqe86PEQPLJF9pw5S71Atb91SCSFbmcEnv3KfYA",
+  "usdcAta": "4PNH2cZywynmqqFwuAc499Gpra9smu5A5WpEFvbrubUg",
+  "getBalance": {
+    "context": {
+      "slot": 300123456
+    },
+    "value": 1500000000
+  },
+  "usdcTokenAccounts": {
+    "context": {
+      "slot": 300123456
+    },
+    "value": [
+      {
+        "pubkey": "4PNH2cZywynmqqFwuAc499Gpra9smu5A5WpEFvbrubUg",
+        "account": {
+          "data": {
+            "parsed": {
+              "info": {
+                "owner": "HWgropqe86PEQPLJF9pw5S71Atb91SCSFbmcEnv3KfYA",
+                "tokenAmount": {
+                  "amount": "250000000",
+                  "decimals": 6,
+                  "uiAmount": 250
+                }
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  "outputTokenAccounts": {
+    "context": {
+      "slot": 300123456
+    },
+    "value": []
+  }
+}

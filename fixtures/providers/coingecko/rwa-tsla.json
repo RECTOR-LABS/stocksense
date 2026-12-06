@@ -1,0 +1,20 @@
+{
+  "id": "tsla",
+  "symbol": "tsla",
+  "name": "Tesla Tokenized Asset",
+  "asset_type": "tokenized_stock",
+  "tokens": [
+    {
+      "id": "tsla-xstocks",
+      "symbol": "tslax",
+      "name": "Tesla xStock",
+      "platforms": {
+        "solana": "FxtureTSLaXMintFxtureTSLaXMint1111111"
+      },
+      "issuer_details": {
+        "id": "xstocks-ecosystem",
+        "name": "xStocks"
+      }
+    }
+  ]
+}

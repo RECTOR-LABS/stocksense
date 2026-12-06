@@ -1,0 +1,44 @@
+{
+  "id": "nvda",
+  "symbol": "nvda",
+  "name": "NVIDIA Tokenized Asset",
+  "asset_type": "tokenized_stock",
+  "tokens": [
+    {
+      "id": "nvda-xstocks",
+      "symbol": "nvdax",
+      "name": "NVIDIA xStock",
+      "platforms": {
+        "solana": "FxtureNVDaXMintFxtureNVDaXMint11111"
+      },
+      "issuer_details": {
+        "id": "xstocks-ecosystem",
+        "name": "xStocks"
+      }
+    },
+    {
+      "id": "nvda-xstocks-ethereum",
+      "symbol": "nvdax",
+      "name": "NVIDIA xStock (Ethereum)",
+      "platforms": {
+        "ethereum": "0xfixture0000000000000000000000000000nvda"
+      },
+      "issuer_details": {
+        "id": "xstocks-ecosystem",
+        "name": "xStocks"
+      }
+    },
+    {
+      "id": "nvda-ondo",
+      "symbol": "nvdaon",
+      "name": "NVIDIA (Ondo Global Markets)",
+      "platforms": {
+        "solana": "FxtureVariantMintFxtureVariantMint111111"
+      },
+      "issuer_details": {
+        "id": "ondo-markets",
+        "name": "Ondo Global Markets"
+      }
+    }
+  ]
+}

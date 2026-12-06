@@ -1,0 +1,5 @@
+{
+  "description": "Sanitized legacy (non-versioned) Solana transaction for the decoder fallback test (Task 23): an unsigned message with one zero-filled signature placeholder slot, built over fabricated keys and public token constants (USDC). Never signed, never broadcast (SPEC-BE §2.2); it exists so decodeTransaction exercises Transaction.from the way an unsigned preview payload arrives.",
+  "version": "legacy",
+  "transaction": "AQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAMG9VXnGD6bUOD+QlmbvuZF/BpI4K9DDdyeRI5k8Y44CjcyTeVUH97oFg18Drt0qmJsefS0SxPshVSMRUV3V+vpve59GHq74rgS14cho89y80H/gb0PczR9JWHCaC5iEnH4AwZGb+UhFzL/7K26csOb57yM5bvF9xJrLEObOkAAAADG+nrzvtutOj1l82qryXQxsbvkwtL24OR8pgIDRS9dYQbd9uHXZaGT2cvhRs7reawctIXtX1s3kTqM9YV+/wCp7n0YerviuBLXhyGjz3LzQf+BvQ9zNH0lYcJoLmIScfgDAwAFAkANAwAFBAEEAgAKDADh9QUAAAAABgUDAQIACQNAS0wAAAAAAA=="
+}

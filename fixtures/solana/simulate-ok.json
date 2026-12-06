@@ -1,0 +1,30 @@
+{
+  "description": "Sanitized Solana JSON-RPC simulateTransaction response for the Gate B offline fixture: the unsigned fixture transaction simulates clean (err null).",
+  "jsonrpc": "2.0",
+  "id": 1,
+  "result": {
+    "context": {
+      "slot": 300123457
+    },
+    "value": {
+      "err": null,
+      "logs": [
+        "Program ComputeBudget111111111111111111111111111111 invoke [1]",
+        "Program log: Instruction: SetComputeUnitLimit",
+        "Program ComputeBudget111111111111111111111111111111 invoke [1]",
+        "Program log: Instruction: SetComputeUnitPrice",
+        "Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA invoke [1]",
+        "Program log: Instruction: TransferChecked",
+        "Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA success",
+        "Program 4HLPxVgz8CR7dwcdYPUM15FeCPiP9GVgc7mrSjfZ2kuc invoke [1]",
+        "Program 4HLPxVgz8CR7dwcdYPUM15FeCPiP9GVgc7mrSjfZ2kuc success",
+        "Program TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb invoke [1]",
+        "Program log: Instruction: TransferChecked",
+        "Program TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb success"
+      ],
+      "accounts": null,
+      "unitsConsumed": 145231,
+      "returnData": null
+    }
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "recordedFrom": "Sanitized two-hop route plan (USDC -> wrapped SOL -> NVDAx) shaped exactly like the recorded live Jupiter /order routePlan in order-live-routeplan.json: the same swapInfo fields, serial legs that each carry the path's share (percent 100, bps 10000) and a numeric per-leg usdValue. Amm keys and amounts are placeholders; the mints are public token constants (USDC, wrapped SOL) and the sanitized NVDAx mint from fixtures/providers/coingecko/pool-hop.json.",
+  "routePlan": [
+    {
+      "swapInfo": {
+        "ammKey": "FxtureTwoHopAmm111111111111111111111111111111",
+        "label": "Raydium CLMM",
+        "inputMint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+        "outputMint": "So11111111111111111111111111111111111111112",
+        "inAmount": "100000000",
+        "outAmount": "588235291"
+      },
+      "percent": 100,
+      "bps": 10000,
+      "usdValue": 100.0
+    },
+    {
+      "swapInfo": {
+        "ammKey": "FxtureTwoHopAmm222222222222222222222222222222",
+        "label": "Raydium CLMM",
+        "inputMint": "So11111111111111111111111111111111111111112",
+        "outputMint": "FxtureNVDaXMintFxtureNVDaXMint11111",
+        "inAmount": "588235291",
+        "outAmount": "984431"
+      },
+      "percent": 100,
+      "bps": 10000,
+      "usdValue": 100.45
+    }
+  ]
+}

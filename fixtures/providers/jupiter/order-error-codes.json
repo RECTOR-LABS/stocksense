@@ -1,0 +1,7 @@
+{
+  "description": "Sanitized Jupiter Swap v2 /order failure for the funded taker (Gate B offline fixture): an empty transaction with an errorCode is a failure whose code is preserved, never a preview.",
+  "error": "order could not be built for the supplied taker",
+  "errorCode": 1,
+  "requestId": "fixture-request-id-order-error",
+  "transaction": ""
+}

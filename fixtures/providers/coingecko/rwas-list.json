@@ -1,0 +1,20 @@
+[
+  {
+    "id": "nvda",
+    "symbol": "nvda",
+    "name": "NVIDIA Tokenized Asset",
+    "asset_type": "tokenized_stock"
+  },
+  {
+    "id": "tsla",
+    "symbol": "tsla",
+    "name": "Tesla Tokenized Asset",
+    "asset_type": "tokenized_stock"
+  },
+  {
+    "id": "pax-gold",
+    "symbol": "paxg",
+    "name": "PAX Gold",
+    "asset_type": "commodity"
+  }
+]
