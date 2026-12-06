@@ -161,6 +161,21 @@ export const UI_STRINGS = {
     },
   },
 
+  /** Compare screen (SPEC-FE §2 route 2 field names; SPEC-UIUX §3.2/§14). */
+  compare: {
+    detail: "Detail",
+    settlementToken: "Settlement token",
+    displayedUnits: "Displayed units",
+    marketContext: "Tokenized market",
+    liquidity: "Liquidity",
+    lastTrade: "Last trade",
+    multiplierTreatment: "Multiplier treatment",
+    redemptionRoute: "Redemption route",
+    restrictions: "Transfer and delegate restrictions",
+    copyMint: "Copy mint address",
+    verifiedAlternatives: "Verified alternatives",
+  },
+
   /** PreviewView (SPEC-FE §6.5): decoded transaction summary labels. */
   preview: {
     decodedInstructions: "Decoded instructions",
