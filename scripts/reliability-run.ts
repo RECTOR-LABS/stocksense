@@ -547,7 +547,7 @@ export async function runReliability(opts: ReliabilityOptions): Promise<Reliabil
 // CLI entry — live mode only; the real dev server holds the secret env
 // ---------------------------------------------------------------------------
 
-function waitForServer(port: number, timeoutMs: number): Promise<boolean> {
+export function waitForServer(port: number, timeoutMs: number): Promise<boolean> {
   const deadline = Date.now() + timeoutMs;
   const { promise, resolve } = Promise.withResolvers<boolean>();
   const attempt = (): void => {
@@ -562,7 +562,10 @@ function waitForServer(port: number, timeoutMs: number): Promise<boolean> {
         resolve(false);
         return;
       }
-      setTimeout(attempt, SERVER_READY_POLL_MS).unref();
+      // The retry timer holds the process open: after a refused connect
+      // no other handle is pending, and an unref'd timer would let the
+      // loop drain — exiting 0 (PASS) before any run or evidence exists.
+      setTimeout(attempt, SERVER_READY_POLL_MS);
     });
   };
   attempt();
