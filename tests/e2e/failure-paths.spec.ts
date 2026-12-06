@@ -157,6 +157,23 @@ test.describe("failure-path evidence", () => {
     await page.screenshot({ path: "evidence/ui/stale-trade-block.png" });
   });
 
+  test("a transport outage renders the TransportError state with Retry", async ({ page }) => {
+    // §13/§14: transport outages are the honest "did not go through"
+    // state — never a domain block (no reason, no deck copy). The route
+    // abort simulates the outage; the app's own fetch-failure path (a
+    // network TypeError, not the §9 AbortError) sets the flow status to
+    // "error" and the analyzing stage renders TransportError.
+    await page.route(/\/api\/receipt/, (route) => route.abort("connectionrefused"));
+    await page.goto("/amount");
+    const error = page.locator('[data-slot="transport-error"]');
+    await expect(error).toHaveAttribute("data-state", "transport-error");
+    await expect(error).toContainText(UI_STRINGS.transportError.heading);
+    await expect(error.getByRole("button", { name: UI_STRINGS.refresh })).toBeVisible();
+
+    await labelFixtureEvidence(page);
+    await page.screenshot({ path: "evidence/ui/transport-error.png" });
+  });
+
   test("missing pool renders the CG_ROUTE_POOL_MISMATCH block", async ({ page }) => {
     // Seeded pipeline shape: the route gate maps a 404 pool document to
     // unresolvable (route-gate.ts hop loop), detail = hopIndex/ammKey/
