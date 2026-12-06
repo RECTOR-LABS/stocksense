@@ -6,6 +6,7 @@ import { useCallback, type ReactNode } from "react";
 import { toast } from "sonner";
 
 import { BlockedReceiptView } from "@/components/blocked/blocked-receipt-view";
+import { TransportError } from "@/components/blocked/transport-error";
 import { DataSourceBadge } from "@/components/providers/data-source-badge";
 import {
   formatFieldValue,
@@ -265,7 +266,11 @@ export function ReceiptScreen() {
         aria-live="polite"
       >
         {pending ? (
-          <ReceiptSkeleton loading={loading} />
+          status === "error" ? (
+            <TransportError onRetry={refreshWithToast} />
+          ) : (
+            <ReceiptSkeleton loading={loading} />
+          )
         ) : blocked ? (
           <BlockedReceiptView receipt={blocked} ctx={{ ticker: selectedAsset }} />
         ) : ok ? (

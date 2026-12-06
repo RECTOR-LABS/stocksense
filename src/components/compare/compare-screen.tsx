@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import type { ReactNode } from "react";
 
 import { BlockedReceiptView } from "@/components/blocked/blocked-receipt-view";
+import { TransportError } from "@/components/blocked/transport-error";
 import { IssuerCard } from "@/components/compare/issuer-card";
 import {
   SecondIssuerCard,
@@ -25,6 +26,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import type { SupportedAsset } from "@/lib/config/evidence.generated";
 import { formatCopy, UI_STRINGS } from "@/lib/copy/deck";
 import { useShellStore } from "@/lib/state/shell-store";
+import { REASON_STATE } from "@/lib/state/reason-state";
 import { useReceipt } from "@/lib/state/use-receipt";
 
 /** Route 3 (SPEC-FE §2): the next forward step from the comparison. */
@@ -86,6 +88,7 @@ function VerifiedAlternatives({
               type="button"
               variant="outline"
               onClick={() => onSelect(asset.symbol)}
+              className="focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 active:opacity-70"
             >
               {asset.symbol}
             </Button>
@@ -128,19 +131,28 @@ export function CompareScreen({ assets, secondIssuers = {} }: CompareScreenProps
 
       <StageSection area="ref" className="min-h-0">
         {receipt === undefined ? (
-          <CompareSkeleton>
-            <DataSourceBadge provider="coingecko" />
-            <DataSourceBadge provider="jupiter" />
-            {status === "loading" ? (
-              <p className="text-sm text-content-subtle">
-                {UI_STRINGS.queueSkeleton}
-              </p>
-            ) : (
-              <Button type="button" variant="outline" onClick={refresh}>
-                {UI_STRINGS.refresh}
-              </Button>
-            )}
-          </CompareSkeleton>
+          status === "error" ? (
+            <TransportError onRetry={refresh} />
+          ) : (
+            <CompareSkeleton>
+              <DataSourceBadge provider="coingecko" />
+              <DataSourceBadge provider="jupiter" />
+              {status === "loading" ? (
+                <p className="text-sm text-content-subtle">
+                  {UI_STRINGS.queueSkeleton}
+                </p>
+              ) : (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={refresh}
+                  className="focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 active:opacity-70"
+                >
+                  {UI_STRINGS.refresh}
+                </Button>
+              )}
+            </CompareSkeleton>
+          )
         ) : receipt.status === "blocked" ? (
           <BlockedReceiptView receipt={receipt} ctx={{ ticker: selectedAsset }} />
         ) : (
@@ -153,11 +165,13 @@ export function CompareScreen({ assets, secondIssuers = {} }: CompareScreenProps
 
       <StageSection area="form" className="min-h-0">
         {receipt === undefined ? (
-          <CompareSkeleton>
-            <DataSourceBadge provider="ondo" />
-          </CompareSkeleton>
+          status === "error" ? null : (
+            <CompareSkeleton>
+              <DataSourceBadge provider="ondo" />
+            </CompareSkeleton>
+          )
         ) : receipt.status === "blocked" ? (
-          receipt.reason === "UNSUPPORTED_ASSET" && assets.length > 0 ? (
+          REASON_STATE[receipt.reason] === "unsupported-asset" && assets.length > 0 ? (
             <VerifiedAlternatives assets={assets} onSelect={selectAsset} />
           ) : null
         ) : second ? (

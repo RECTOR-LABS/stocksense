@@ -187,6 +187,12 @@ export const UI_STRINGS = {
     },
   },
 
+  /** Transport-error state (SPEC-FE §5): generic honest copy + Retry — never a domain block. */
+  transportError: {
+    heading: "The request did not go through",
+    body: "StockSense could not reach its service just now. Nothing was compared, and nothing was signed or sent.",
+  },
+
   /** Issuer terms surface (SPEC-FE §2 route 7; SPEC-UIUX §3 terms row). */
   terms: {
     heading: "Issuer terms",

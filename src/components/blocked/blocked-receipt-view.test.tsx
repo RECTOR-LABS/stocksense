@@ -37,7 +37,12 @@ const STALE_TRADE = blockedReceipt("CG_STALE_TRADE", {
 
 describe("BlockedReceiptView three-part deck copy", () => {
   it("renders the formatted deck copy for a CG_STALE_TRADE receipt and the newest trade timestamp from detail", () => {
-    render(<BlockedReceiptView receipt={STALE_TRADE} ctx={CTX} />);
+    const { container } = render(<BlockedReceiptView receipt={STALE_TRADE} ctx={CTX} />);
+
+    // The canonical §5 state name rides the rendered block (Task 43 map).
+    expect(
+      container.querySelector('[data-slot="blocked-receipt-view"]'),
+    ).toHaveAttribute("data-state", "cg-stale-trade");
 
     expect(
       screen.getByText("No verified NVDAx trade in the last 24 hours on the route's pool."),

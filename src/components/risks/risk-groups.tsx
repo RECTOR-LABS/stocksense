@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import type { ReactNode } from "react";
 
 import { BlockedReceiptView } from "@/components/blocked/blocked-receipt-view";
+import { TransportError } from "@/components/blocked/transport-error";
 import { DataSourceBadge } from "@/components/providers/data-source-badge";
 import { SessionPill } from "@/components/session/session-pill";
 import { StageSection } from "@/components/shell/stage-section";
@@ -281,20 +282,24 @@ export function RisksScreen() {
 
       <StageSection area="ref" className="min-h-0">
         {pending ? (
-          <RisksSkeleton>
-            {loading ? (
-              <p className="text-sm text-content-subtle">{UI_STRINGS.queueSkeleton}</p>
-            ) : (
-              <Button
-                type="button"
-                variant="outline"
-                onClick={refresh}
-                className="focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
-              >
-                {UI_STRINGS.refresh}
-              </Button>
-            )}
-          </RisksSkeleton>
+          status === "error" ? (
+            <TransportError onRetry={refresh} />
+          ) : (
+            <RisksSkeleton>
+              {loading ? (
+                <p className="text-sm text-content-subtle">{UI_STRINGS.queueSkeleton}</p>
+              ) : (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={refresh}
+                  className="focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                >
+                  {UI_STRINGS.refresh}
+                </Button>
+              )}
+            </RisksSkeleton>
+          )
         ) : blocked ? (
           <BlockedReceiptView receipt={blocked} ctx={{ ticker: selectedAsset }} />
         ) : ok ? (
@@ -322,7 +327,7 @@ export function RisksScreen() {
       </StageSection>
 
       <StageSection area="form" className="min-h-0">
-        {pending ? (
+        {pending && status !== "error" ? (
           <div className="flex h-full flex-col items-start justify-end gap-4 rounded-2xl border border-border-subtle bg-card p-6">
             <Skeleton className="h-9 w-44" />
           </div>

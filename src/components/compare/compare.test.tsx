@@ -313,7 +313,7 @@ it("renders card skeletons with attribution while the flow is checking route poo
   expect(container.querySelectorAll('[data-slot="issuer-card"]')).toHaveLength(0);
 });
 
-it("renders a meaningful no-receipt state with the one-call Refresh retry", async () => {
+it("renders the transport-error state with the one-call Refresh retry and recovers in place", async () => {
   vi.stubGlobal(
     "fetch",
     vi.fn(() => Promise.reject(new Error("network down"))),
@@ -327,6 +327,11 @@ it("renders a meaningful no-receipt state with the one-call Refresh retry", asyn
       screen.getByRole("button", { name: UI_STRINGS.refresh }),
     ).toBeTruthy(),
   );
+  // The named transport-error state: generic honest copy, never a domain block.
+  const transport = container.querySelector('[data-slot="transport-error"]');
+  expect(transport).not.toBeNull();
+  expect(transport).toHaveAttribute("data-state", "transport-error");
+  expect(screen.getByText(UI_STRINGS.transportError.heading)).toBeTruthy();
   // No queue copy: nothing is being checked right now.
   expect(screen.queryByText(UI_STRINGS.queueSkeleton)).toBeNull();
   expect(container.querySelectorAll('[data-slot="issuer-card"]')).toHaveLength(0);

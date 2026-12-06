@@ -8,6 +8,7 @@ import {
   BlockedReceiptView,
   detailEntries,
 } from "@/components/blocked/blocked-receipt-view";
+import { TransportError } from "@/components/blocked/transport-error";
 import { CategoryBar } from "@/components/charts/category-bar";
 import { NumericField, formatFieldValue } from "@/components/numeric/numeric-field";
 import { DataSourceBadge } from "@/components/providers/data-source-badge";
@@ -32,6 +33,7 @@ import type { SessionState } from "@/lib/contracts/session";
 import { COPY_DECK } from "@/lib/copy/blocked-copy";
 import { formatCopy, UI_STRINGS, type FormatContext } from "@/lib/copy/deck";
 import { useShellStore } from "@/lib/state/shell-store";
+import { REASON_STATE } from "@/lib/state/reason-state";
 import { useReceipt } from "@/lib/state/use-receipt";
 
 /** Route 5 (SPEC-FE §2): the risks screen follows the amount step. */
@@ -468,7 +470,9 @@ export function AmountForm() {
   const staleReference =
     receipt?.status === "blocked" ? staleReferenceOf(receipt) : null;
   const stale =
-    receipt?.status === "blocked" && staleReference !== null
+    receipt?.status === "blocked" &&
+    REASON_STATE[receipt.reason] === "stale-reference" &&
+    staleReference !== null
       ? { blocked: receipt, reference: staleReference }
       : null;
   const otherBlocked =
@@ -493,17 +497,21 @@ export function AmountForm() {
 
       <StageSection area="ref" className="min-h-0">
         {loading || receipt === undefined ? (
-          <AmountSkeleton>
-            <DataSourceBadge provider="coingecko" />
-            <DataSourceBadge provider="jupiter" />
-            {loading ? (
-              <p className="text-sm text-content-subtle">{UI_STRINGS.queueSkeleton}</p>
-            ) : (
-              <Button type="button" variant="outline" onClick={refresh}>
-                {UI_STRINGS.refresh}
-              </Button>
-            )}
-          </AmountSkeleton>
+          status === "error" ? (
+            <TransportError onRetry={refresh} />
+          ) : (
+            <AmountSkeleton>
+              <DataSourceBadge provider="coingecko" />
+              <DataSourceBadge provider="jupiter" />
+              {loading ? (
+                <p className="text-sm text-content-subtle">{UI_STRINGS.queueSkeleton}</p>
+              ) : (
+                <Button type="button" variant="outline" onClick={refresh}>
+                  {UI_STRINGS.refresh}
+                </Button>
+              )}
+            </AmountSkeleton>
+          )
         ) : ok ? (
           <PremiumSummary receipt={ok} ticker={selectedAsset} />
         ) : stale ? (

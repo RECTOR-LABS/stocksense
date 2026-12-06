@@ -245,17 +245,38 @@ it("renders queue-aware skeleton copy with attribution while the flow is checkin
   expect(screen.queryByRole("button", { name: UI_STRINGS.seeRisks })).toBeNull();
 });
 
-it("renders the idle no-receipt state with the one-call Refresh retry", async () => {
+it("renders the transport-error state with honest copy and the one-call Refresh retry", async () => {
   vi.stubGlobal("fetch", vi.fn(() => Promise.reject(new Error("network down"))));
-  render(<AmountForm />);
+  const { container } = render(<AmountForm />);
 
   await waitFor(() =>
     expect(screen.getByRole("button", { name: UI_STRINGS.refresh })).toBeTruthy(),
   );
+  // The named transport-error state: generic honest copy, never a domain block.
+  const transport = container.querySelector('[data-slot="transport-error"]');
+  expect(transport).not.toBeNull();
+  expect(transport).toHaveAttribute("data-state", "transport-error");
+  expect(screen.getByText(UI_STRINGS.transportError.heading)).toBeTruthy();
   // No queue copy: nothing is being checked right now.
   expect(screen.queryByText(UI_STRINGS.queueSkeleton)).toBeNull();
   // The amount form stays available for a fresh run with a different amount.
   expect(screen.getByLabelText(UI_STRINGS.amount.amountLabel)).toBeTruthy();
+});
+
+it("renders the idle no-receipt state with Refresh on a remounted analyzing page", () => {
+  // A failed flow leaves the module-scoped flow key set (§9 session
+  // boundary): the remount stays idle — no refetch, no transport copy —
+  // and Refresh stays the one sanctioned retry.
+  markReceiptFlowForTest("NVDA", 100);
+  vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>(() => {})));
+  const { container } = render(<AmountForm />);
+
+  expect(screen.queryByText(UI_STRINGS.transportError.heading)).toBeNull();
+  expect(screen.queryByText(UI_STRINGS.queueSkeleton)).toBeNull();
+  expect(screen.getByRole("button", { name: UI_STRINGS.refresh })).toBeTruthy();
+  expect(
+    container.querySelectorAll('[data-slot="skeleton"]').length,
+  ).toBeGreaterThan(0);
 });
 
 it("is axe-clean on the loaded amount screen", async () => {

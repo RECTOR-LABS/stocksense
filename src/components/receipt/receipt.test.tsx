@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { axe } from "jest-axe";
 import { beforeEach, expect, it, vi } from "vitest";
@@ -308,6 +308,24 @@ it("toast.promise reports failure and the previous receipt stays shown when the 
   await expect(toastPromise).rejects.toThrow();
   // The honest previous receipt is still on the surface.
   expect(screen.getByText("$101.60")).toBeTruthy();
+});
+
+it("renders the transport-error state when a refresh fails with no receipt stored", async () => {
+  const user = userEvent.setup();
+  vi.stubGlobal("fetch", vi.fn(() => Promise.reject(new Error("network down"))));
+  const { container } = render(<ReceiptScreen />);
+
+  await user.click(screen.getByRole("button", { name: UI_STRINGS.refresh }));
+  await waitFor(() =>
+    expect(
+      container.querySelector('[data-slot="transport-error"]'),
+    ).not.toBeNull(),
+  );
+  expect(container.querySelector('[data-slot="transport-error"]')).toHaveAttribute(
+    "data-state",
+    "transport-error",
+  );
+  expect(screen.getByText(UI_STRINGS.transportError.heading)).toBeTruthy();
 });
 
 it("is axe-clean at the desktop width seam (1280)", async () => {

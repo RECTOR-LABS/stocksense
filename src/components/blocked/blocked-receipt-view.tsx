@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import type { BlockedReceipt } from "@/lib/contracts/blocked";
 import { COPY_DECK } from "@/lib/copy/blocked-copy";
 import { formatCopy, UI_STRINGS, type FormatContext } from "@/lib/copy/deck";
+import { REASON_STATE } from "@/lib/state/reason-state";
 
 const DETAIL_LABELS: Record<string, string> = UI_STRINGS.blockedView.detailLabels;
 
@@ -63,6 +64,7 @@ export function BlockedReceiptView({ receipt, ctx, onSafeNextAction }: BlockedRe
     <section
       data-slot="blocked-receipt-view"
       data-reason={receipt.reason}
+      data-state={REASON_STATE[receipt.reason]}
       className="flex flex-col gap-4 rounded-2xl border border-border-subtle bg-card p-6"
     >
       <h2 className="text-lg leading-snug font-semibold text-content-emphasis">

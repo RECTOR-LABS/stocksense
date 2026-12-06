@@ -262,16 +262,21 @@ it("renders BlockedReceiptView without risk groups for a blocked receipt", () =>
   expect(screen.getByText(COPY_DECK.CG_PROVIDER_UNAVAILABLE.whatFailed)).toBeTruthy();
 });
 
-it("renders a meaningful no-receipt state with the one-call Refresh retry", async () => {
+it("renders the transport-error state with the one-call Refresh retry and recovers in place", async () => {
   vi.stubGlobal(
     "fetch",
     vi.fn(() => Promise.reject(new Error("network down"))),
   );
-  const { rerender } = render(<RisksScreen />);
+  const { container, rerender } = render(<RisksScreen />);
 
   await waitFor(() =>
     expect(screen.getByRole("button", { name: UI_STRINGS.refresh })).toBeTruthy(),
   );
+  // The named transport-error state: generic honest copy, never a domain block.
+  const transport = container.querySelector('[data-slot="transport-error"]');
+  expect(transport).not.toBeNull();
+  expect(transport).toHaveAttribute("data-state", "transport-error");
+  expect(screen.getByText(UI_STRINGS.transportError.heading)).toBeTruthy();
   // No queue copy: nothing is being checked right now.
   expect(screen.queryByText(UI_STRINGS.queueSkeleton)).toBeNull();
 
