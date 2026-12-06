@@ -362,9 +362,11 @@ function ReceiptSkeleton({ loading }: { loading: boolean }) {
       <div className="mt-auto flex flex-col gap-4">
         <div className="flex flex-col gap-2">
           {/* The composition bar's reserved footprint: the h-2 mark strip
-              plus its one-line legend (Task 45 no-layout-shift rule). */}
+              plus its legend line (Task 45 no-layout-shift rule). The
+              legend wraps to two lines at the mobile seam (measured 36px,
+              16+4+16) and holds one line at the desktop seam (16px). */}
           <Skeleton className="h-2 w-full" />
-          <Skeleton className="h-4 w-56" />
+          <Skeleton className="h-9 w-full sm:h-4" />
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Skeleton className="h-9 w-[230px]" />
