@@ -226,6 +226,38 @@ export const UI_STRINGS = {
     lastCloseBarDateLabel: "IEX daily bar",
   },
 
+  /** Risks screen (SPEC-FE §2 route 4; SPEC-UIUX §3.1 step 4/§5.2/§8). */
+  risks: {
+    /** The screen's section heading (the route's spec name). */
+    heading: "Risks and exit reality",
+    /** The five §5.2 group titles, in the composer's §5.2 order. */
+    groups: {
+      not_a_share: "Not a share",
+      issuer_custody: "Issuer and custody",
+      exit_reality: "Exit reality",
+      corporate_actions: "Corporate actions",
+      market_session_region: "Market, session, and region",
+    },
+    /** Badge label for a finding the onchain evidence verifies (§8: factual, never scoring). */
+    verifiedOnchain: "verified onchain",
+    /** Disclosure evidence labels; values come from the receipt's own fields. */
+    findings: {
+      token: "Token",
+      tokenMint: "Token mint",
+      issuer: "Issuer",
+      transferHook: "Transfer hook",
+      mintAuthority: "Mint authority",
+      freezeAuthority: "Freeze authority",
+      redemptionOperations: "Redemption operations",
+      onchainPause: "Onchain pause",
+      currentMultiplier: "Current multiplier",
+      pendingChange: "Pending change",
+      activation: "Activation (UTC)",
+      sessionHours: "Regular session (UTC)",
+      nextOpen: "Next open (UTC)",
+    },
+  },
+
   /** PreviewView (SPEC-FE §6.5): decoded transaction summary labels. */
   preview: {
     decodedInstructions: "Decoded instructions",

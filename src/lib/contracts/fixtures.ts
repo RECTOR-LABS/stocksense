@@ -23,6 +23,18 @@ export const USDC_MINT = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wGgUqNg9m8vBx";
 export const POOL_AMM_KEY = "9HzJyX1bqnGX9fR8yKPqFBZFhkSpYR8ayLWYv3D9Xyro";
 
 /**
+ * The composer's server-side substitution (§5.1:87) applied to the deck's
+ * risk text at `index`: the fixture mirrors the pipeline's emitted shape —
+ * no literal placeholders ever reach receipt JSON (T2 ruling).
+ */
+function riskText(index: number): string {
+  return RISK_GROUP_TEXTS[index]
+    .replaceAll("{issuer-name}", "xStocks")
+    .replaceAll("{ticker}", "NVDA")
+    .replaceAll("{variant}", "NVDAx");
+}
+
+/**
  * Runtime-shaped pools verification record (re-derived 2026-12-06 per the
  * Task-21 carry: literals follow route-gate.ts — provider "coingecko",
  * sha256-prefixed response hash, hop identifiers {ammKey, inputMint,
@@ -305,11 +317,23 @@ export const FIXTURE_OK_NVDA: Receipt = {
   risks: [
     {
       group: "not_a_share",
-      text: RISK_GROUP_TEXTS[0],
+      text: riskText(0),
+    },
+    {
+      group: "issuer_custody",
+      text: riskText(1),
     },
     {
       group: "exit_reality",
-      text: RISK_GROUP_TEXTS[2],
+      text: riskText(2),
+    },
+    {
+      group: "corporate_actions",
+      text: riskText(3),
+    },
+    {
+      group: "market_session_region",
+      text: riskText(4),
     },
   ],
   warnings: [
