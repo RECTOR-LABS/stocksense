@@ -55,7 +55,12 @@ function CopyButton({ value }: { value: string }) {
       size="icon-xs"
       aria-label={UI_STRINGS.compare.copyMint}
       onClick={() => {
-        void navigator.clipboard?.writeText(value).then(() => setCopied(true));
+        // A rejected write (e.g. permission denied) keeps the state
+        // uncopied instead of surfacing an unhandled rejection.
+        navigator.clipboard
+          ?.writeText(value)
+          .then(() => setCopied(true))
+          .catch(() => undefined);
       }}
     >
       {copied ? <Check aria-hidden /> : <Copy aria-hidden />}
