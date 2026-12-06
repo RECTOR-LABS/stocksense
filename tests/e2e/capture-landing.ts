@@ -13,12 +13,12 @@ import { chromium } from "@playwright/test";
  * provider, and this script is evidence tooling, not a test.
  *
  * Run: `pnpm exec tsx tests/e2e/capture-landing.ts`
- * Writes: evidence/e2e/landing-light.png, evidence/e2e/landing-dark.png
+ * Writes: docs/design/shots/landing-1280x800.png, docs/design/shots/landing-1280x800-dark.png
  */
 
 const PORT = 4199;
 const URL = `http://127.0.0.1:${PORT}/`;
-const OUT_DIR = join("evidence", "e2e");
+const OUT_DIR = join("docs", "design", "shots");
 
 /** next start needs a production build; build once when none exists. */
 function ensureBuild(): void {
@@ -66,17 +66,17 @@ async function main(): Promise<void> {
     await page.goto(URL, { waitUntil: "networkidle" });
 
     mkdirSync(OUT_DIR, { recursive: true });
-    await page.screenshot({ path: join(OUT_DIR, "landing-light.png") });
+    await page.screenshot({ path: join(OUT_DIR, "landing-1280x800.png") });
 
     // The repo's dark tokens flip on the `.dark` root class (Tailwind v4
     // custom variant); the capture applies it the same way a theme toggle
     // would, with prefers-color-scheme matched.
     await page.emulateMedia({ colorScheme: "dark" });
     await page.evaluate(() => document.documentElement.classList.add("dark"));
-    await page.screenshot({ path: join(OUT_DIR, "landing-dark.png") });
+    await page.screenshot({ path: join(OUT_DIR, "landing-1280x800-dark.png") });
 
     await browser.close();
-    console.log(`captured ${join(OUT_DIR, "landing-light.png")} and ${join(OUT_DIR, "landing-dark.png")}`);
+    console.log(`captured ${join(OUT_DIR, "landing-1280x800.png")} and ${join(OUT_DIR, "landing-1280x800-dark.png")}`);
   } finally {
     server.kill("SIGTERM");
   }
