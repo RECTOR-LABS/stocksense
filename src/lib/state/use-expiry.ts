@@ -22,13 +22,17 @@ export interface UseExpiryOptions {
   /** ISO expiry of the numbers on screen; null/undefined or unparseable ⇒ nothing tracked. */
   expiresAt?: string | null;
   /**
-   * The one visible-notice refetch, fired exactly once when the countdown
-   * crosses into the stale window. Mounting already inside the window never
-   * fires it — that receipt renders its stale state and recovers through
-   * explicit user action. The hook never awaits the callback: a superseded
-   * refresh resolving false cannot fail a newer episode (the Task-40 settle
-   * contract), and only a fresh `expiresAt` above the window re-arms the
-   * one-shot. The callback resolves; it never rejects.
+   * The one visible-notice refetch, fired at most ONCE per mount, when the
+   * countdown sees a live crossing into the stale window — a fresh `expiresAt`
+   * (the swapped receipt, a user Refresh) never re-arms it; its own expiry
+   * lands on the expired state with Refresh as the single action. Mounting
+   * already inside the window never fires it either — that receipt renders
+   * its stale state and recovers through explicit user action. The budget
+   * rule underneath: an unattended reader costs at most one pipeline
+   * re-run per mount, never an unattended loop. The hook never awaits the
+   * callback: a superseded refresh resolving false cannot fail a newer
+   * episode (the Task-40 settle contract). The callback resolves; it
+   * never rejects.
    */
   onExpire?: () => void;
 }
@@ -62,7 +66,11 @@ export function useExpiry({ expiresAt, onExpire }: UseExpiryOptions): ExpiryPoli
 
   // Start latched: a receipt mounted already inside the window never
   // auto-fires — its stale state renders, and recovery is user action.
+  // `spent` ends arming forever after the single fire: the swapped
+  // receipt's own expiry goes to the expired state, never a second
+  // unattended run.
   const firedRef = useRef(true);
+  const spentRef = useRef(false);
 
   useEffect(() => {
     if (!tracked) {
@@ -76,13 +84,14 @@ export function useExpiry({ expiresAt, onExpire }: UseExpiryOptions): ExpiryPoli
   }, [expiryMs, tracked]);
 
   useEffect(() => {
-    if (remainingMs === null) return;
+    if (remainingMs === null || spentRef.current) return;
     if (remainingMs >= STALE_WINDOW_MS) {
       firedRef.current = false;
       return;
     }
     if (firedRef.current) return;
     firedRef.current = true;
+    spentRef.current = true;
     void onExpireRef.current?.();
   }, [remainingMs]);
 

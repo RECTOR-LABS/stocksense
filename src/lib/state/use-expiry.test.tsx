@@ -161,7 +161,7 @@ it("counts down in one-second ticks and reports null without an expiry", () => {
   expect(result.current.stale).toBe(false);
 });
 
-it("fires one onExpire per stale episode and re-arms only above the window", () => {
+it("fires the threshold refetch at most once per mount — a fresh expiry never re-arms it", () => {
   vi.useFakeTimers();
   const onExpire = vi.fn();
   const { result, rerender } = renderHook(
@@ -182,21 +182,16 @@ it("fires one onExpire per stale episode and re-arms only above the window", () 
   expect(result.current.stale).toBe(true);
   expect(onExpire).toHaveBeenCalledTimes(1);
 
-  // Past expiry without a successful refetch: still one fire, no loop.
-  act(() => {
-    vi.advanceTimersByTime(6_000);
-  });
-  expect(isExpired(result.current)).toBe(true);
-  expect(onExpire).toHaveBeenCalledTimes(1);
-
-  // A fresh expiry above the window re-arms the one-shot for the new episode.
+  // The fresh (swapped) receipt re-arms nothing: past ITS threshold and
+  // expiry the hook sits in the expired state — the one unattended run
+  // per mount is spent.
   rerender({ expiresAt: new Date(Date.now() + 9_000).toISOString() });
   expect(result.current.stale).toBe(false);
   act(() => {
-    vi.advanceTimersByTime(5_000);
+    vi.advanceTimersByTime(10_000);
   });
-  expect(result.current.stale).toBe(true);
-  expect(onExpire).toHaveBeenCalledTimes(2);
+  expect(isExpired(result.current)).toBe(true);
+  expect(onExpire).toHaveBeenCalledTimes(1);
 });
 
 it("never fires on mount inside the window — the stale state renders and user action recovers", () => {
@@ -278,6 +273,50 @@ it("test stale banner at expiresAt−5s; one refetch with the notice visible; ne
   expect(
     within(hero).getByRole("button", { name: UI_STRINGS.previewUnsignedTransaction }),
   ).toBeEnabled();
+});
+
+it("a lingering reader gets one unattended refetch per mount — the second expiry lands on Refresh", async () => {
+  vi.useFakeTimers();
+  const spy = stubFetch(() =>
+    new Response(JSON.stringify(receiptExpiringIn(10, REFRESHED_RECEIPT)), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    }),
+  );
+  useShellStore.getState().setReceipt(receiptExpiringIn(10));
+  const { container } = render(<ReceiptScreen />);
+
+  act(() => {
+    vi.advanceTimersByTime(6_000);
+  });
+  expect(spy).toHaveBeenCalledTimes(1);
+  await act(async () => {});
+
+  // Past the swapped receipt's own threshold AND expiry: no second
+  // unattended run — the expired state with Refresh as the single action.
+  act(() => {
+    vi.advanceTimersByTime(11_000);
+  });
+  await act(async () => {});
+  expect(spy).toHaveBeenCalledTimes(1);
+  const hero = container.querySelector('[data-slot="receipt-hero"]') as HTMLElement;
+  expect(within(hero).getByText(UI_STRINGS.expiredBanner)).toBeTruthy();
+  expect(within(hero).queryByRole("button", { name: UI_STRINGS.rerunAnalysis })).toBeNull();
+  expect(
+    within(hero).getByRole("button", { name: UI_STRINGS.previewUnsignedTransaction }),
+  ).toBeDisabled();
+
+  // The user's Refresh is the only way forward — and even its fresh
+  // receipt never arms another unattended run.
+  fireEvent.click(within(hero).getByRole("button", { name: UI_STRINGS.refresh }));
+  expect(spy).toHaveBeenCalledTimes(2);
+  await act(async () => {});
+  act(() => {
+    vi.advanceTimersByTime(16_000);
+  });
+  await act(async () => {});
+  expect(spy).toHaveBeenCalledTimes(2);
+  expect(within(hero).getByText(UI_STRINGS.expiredBanner)).toBeTruthy();
 });
 
 it("renders the expired state with Refresh as the single action after a failed refetch", async () => {
