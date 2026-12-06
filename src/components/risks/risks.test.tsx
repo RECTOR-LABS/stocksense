@@ -86,10 +86,31 @@ function stubFetch(status: number, body: unknown) {
   return spy;
 }
 
+/** The DetailSurface viewport seam (app-shell's stub shape). */
+function stubMatchMedia(matches: Record<string, boolean> = {}) {
+  vi.stubGlobal(
+    "matchMedia",
+    (query: string) =>
+      ({
+        matches: matches[query] ?? false,
+        media: query,
+        onchange: null,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        addListener: () => {},
+        removeListener: () => {},
+        dispatchEvent: () => false,
+      }) as MediaQueryList,
+  );
+}
+
+const DESKTOP_QUERY = "(min-width: 48rem)";
+
 beforeEach(() => {
   navState.push.mockClear();
   sessionStorage.clear();
   vi.unstubAllGlobals();
+  stubMatchMedia({ [DESKTOP_QUERY]: true });
   resetReceiptFlowForTest();
   useShellStore.setState({
     stage: "analyzing",
@@ -206,6 +227,29 @@ it("is axe-clean with verified findings and the halt warning open", async () => 
   await user.click(custodyTrigger());
   const results = await axe(container);
   expect(results).toHaveNoViolations();
+});
+
+it("opens the issuer terms surface from the risks screen with the evidence-manifest link-outs", async () => {
+  const user = userEvent.setup();
+  renderOk();
+
+  // Reachability (SPEC-FE §2 route 7): the risks surface carries
+  // issuer-derived findings, so the terms trigger mounts here too.
+  await user.click(
+    screen.getByRole("button", { name: UI_STRINGS.reviewIssuerTerms }),
+  );
+  expect(
+    screen.getByRole("dialog", { name: UI_STRINGS.terms.heading }),
+  ).toBeTruthy();
+  expect(
+    screen.getByRole("link", { name: UI_STRINGS.terms.xstocksRestrictions }),
+  ).toHaveAttribute("href", "https://xstocks.fi/documents/xstocks-terms-of-service.pdf");
+  expect(
+    screen.getByRole("link", { name: UI_STRINGS.terms.ondoEligibility }),
+  ).toHaveAttribute("href", "https://docs.ondo.finance/ondo-stocks/overview");
+
+  await user.click(screen.getByRole("button", { name: UI_STRINGS.backToFlow }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 });
 
 it("renders BlockedReceiptView without risk groups for a blocked receipt", () => {

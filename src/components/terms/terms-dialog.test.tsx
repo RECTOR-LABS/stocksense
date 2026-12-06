@@ -144,6 +144,18 @@ it("renders the observed-at row when termsObservedAt is provided", async () => {
   expect(screen.getByText("2026-12-05T01:32:24Z")).toBeTruthy();
 });
 
+it("renders the observed timestamp exactly once when a doc slot is missing", async () => {
+  // NVDX: the xStocks doc links, the Ondo slot notices — the labelled
+  // row is the single rendering of the timestamp (fix round 1).
+  const user = userEvent.setup();
+  render(<TermsDialog symbol="NVDX" termsObservedAt="2026-12-05T01:32:24Z" />);
+  await user.click(
+    screen.getByRole("button", { name: UI_STRINGS.reviewIssuerTerms }),
+  );
+  expect(screen.getByText(UI_STRINGS.terms.observedAtLabel)).toBeTruthy();
+  expect(screen.getAllByText("2026-12-05T01:32:24Z")).toHaveLength(1);
+});
+
 it("renders the unavailable-docs notice for a symbol with no evidence manifest", async () => {
   await openTerms("SPY");
 

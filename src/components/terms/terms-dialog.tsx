@@ -52,7 +52,8 @@ function DocLink({ label, href }: { label: string; href: string }) {
 /**
  * The honest absence (SPEC-FE §9 Terms row: "Issuer doc unavailable ⇒
  * notice with last observed terms timestamp"). The observed timestamp
- * renders only when evidence carries one.
+ * renders inline only when no doc row exists to carry the labelled row —
+ * the timestamp renders exactly once (review finding, fix round 1).
  */
 function DocUnavailableNotice({ termsObservedAt }: { termsObservedAt: string | null }) {
   return (
@@ -97,12 +98,12 @@ export function TermsContent({
       ) : (
         <>
           {xstocks === null ? (
-            <DocUnavailableNotice termsObservedAt={observedAt} />
+            <DocUnavailableNotice termsObservedAt={null} />
           ) : (
             <DocLink label={s.xstocksRestrictions} href={xstocks} />
           )}
           {ondo === null ? (
-            <DocUnavailableNotice termsObservedAt={observedAt} />
+            <DocUnavailableNotice termsObservedAt={null} />
           ) : (
             <DocLink label={s.ondoEligibility} href={ondo} />
           )}

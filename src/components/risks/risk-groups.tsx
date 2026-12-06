@@ -8,6 +8,7 @@ import { BlockedReceiptView } from "@/components/blocked/blocked-receipt-view";
 import { DataSourceBadge } from "@/components/providers/data-source-badge";
 import { SessionPill } from "@/components/session/session-pill";
 import { StageSection } from "@/components/shell/stage-section";
+import { TermsDialog } from "@/components/terms/terms-dialog";
 import {
   Accordion,
   AccordionContent,
@@ -327,7 +328,7 @@ export function RisksScreen() {
           </div>
         ) : ok ? (
           <div className="flex h-full flex-col items-start justify-end gap-4 rounded-2xl border border-border-subtle bg-card p-6">
-            <div>
+            <div className="flex flex-wrap items-center gap-2">
               <Button
                 type="button"
                 onClick={() => router.push(RECEIPT_ROUTE)}
@@ -335,6 +336,7 @@ export function RisksScreen() {
               >
                 {UI_STRINGS.continueToReceipt}
               </Button>
+              <TermsDialog symbol={selectedAsset} />
             </div>
           </div>
         ) : null}
