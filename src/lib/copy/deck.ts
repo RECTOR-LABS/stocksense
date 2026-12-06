@@ -114,6 +114,36 @@ export const UI_STRINGS = {
     ondo: "Ondo",
     solana: "Solana",
   },
+
+  /** Attribution text per provider (SPEC-UIUX §7; phrases per the CoinGecko attribution guide). */
+  attributionText: {
+    coingecko: "Data provided by CoinGecko",
+    geckoterminal: "On-chain data provided by GeckoTerminal",
+    alpaca: "Reference data: Alpaca, IEX only",
+    xstocks: "Issuer data: xStocks",
+    jupiter: "Routing: Jupiter",
+    ondo: "Issuer docs: Ondo",
+    solana: "Onchain data: Solana RPC",
+  },
+
+  /** Session pill state labels (SPEC-FE §6.3): icon + text, never color-only. */
+  sessionPill: {
+    PRE_MARKET: "Pre-market",
+    REGULAR: "Regular session",
+    AFTER_HOURS: "After hours",
+    CLOSED: "Market closed",
+    timeZoneSuffix: "ET",
+  },
+
+  /** NumericField evidence link and tooltip labels (SPEC-FE §6.1). */
+  numericField: {
+    evidenceFor: "evidence for",
+    asOfLabel: "As of",
+    priceBasisLabel: "Price basis",
+    amountBasisLabel: "Amount basis",
+    formulaLabel: "Formula",
+  },
 } as const satisfies Record<string, unknown> & {
   providerNames: Record<BadgeProvider, string>;
+  attributionText: Record<BadgeProvider, string>;
 };
