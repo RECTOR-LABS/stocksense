@@ -81,7 +81,7 @@ export const UI_STRINGS = {
   nvdaonQuoteUnavailable:
     "Ondo's price is quote-driven. Pool prices are not a reliable buy price. Get a quote in the issuer app; StockSense cannot compare this route yet.",
   singleIssuer:
-    "StockSense could not verify a second issuer for {ticker}. The {issuer-name} card is the only verified issuer, so there is nothing to compare it against yet.",
+    "StockSense could not verify a second issuer for {ticker}. Only one issuer is verified, so there is nothing to compare it against yet.",
   nonAdvisoryNotice:
     "StockSense provides an informational comparison and non-broadcast simulation, not investment, legal, or tax advice. A tokenized stock is not a share. Premiums, discounts, and impact estimates are not profit forecasts. You are responsible for reviewing issuer terms and local eligibility.",
 

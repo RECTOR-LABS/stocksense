@@ -201,6 +201,19 @@ describe("pinned UI strings (SPEC-UIUX verbatim)", () => {
     expect(UI_STRINGS.staleBanner).toContain("Signal stale");
     expect(UI_STRINGS.haltVsPauseWarning).toContain("not an onchain pause");
   });
+
+  it("pins the single-issuer statement (no issuer-name conflation) and the learn-more label", () => {
+    expect(UI_STRINGS.singleIssuer).toBe(
+      "StockSense could not verify a second issuer for {ticker}. Only one issuer is verified, so there is nothing to compare it against yet.",
+    );
+    expect(UI_STRINGS.learnMore).toBe("Learn more");
+  });
+
+  it("renders the single-issuer statement for a real ticker", () => {
+    expect(formatCopy(UI_STRINGS.singleIssuer, { ticker: "TSLA" })).toBe(
+      "StockSense could not verify a second issuer for TSLA. Only one issuer is verified, so there is nothing to compare it against yet.",
+    );
+  });
 });
 
 describe("formatCopy", () => {
