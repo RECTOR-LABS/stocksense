@@ -50,7 +50,7 @@ export function CardSelector({ assets, labelId }: CardSelectorProps) {
               selected ? "ring-2 ring-brand-strong" : "ring-1",
             )}
           >
-            <span className="font-display text-2xl font-semibold text-content-emphasis">
+            <span className="text-2xl font-semibold text-content-emphasis">
               {asset.symbol}
             </span>
             <Button

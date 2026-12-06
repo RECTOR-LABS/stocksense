@@ -48,7 +48,11 @@ function useForcedColors(): boolean {
  * Booker): a single CSS grid whose template morphs between
  * `GRID_CONFIG[stage]` entries. Nothing unmounts between stages; the
  * morph is the one sanctioned layout animation and snaps under
- * prefers-reduced-motion or forced-colors.
+ * prefers-reduced-motion or forced-colors. The grid is the app's one
+ * `<main>` landmark: every stage's content lands inside it, while the
+ * footer notice and command menu stay outside. Pages render their
+ * content as direct grid children (StageSection), so the landmark lives
+ * here rather than per page.
  */
 export function AppShell({ children }: { children: ReactNode }) {
   const stage = useShellStore((state) => state.stage);
@@ -89,7 +93,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <div className="max-w-wrapper px-4 py-6 sm:px-6 md:px-8 md:py-10">
       {animate ? (
-        <motion.div
+        <motion.main
           className="grid gap-4 md:gap-6"
           style={{ display: "grid" }}
           initial={false}
@@ -99,16 +103,16 @@ export function AppShell({ children }: { children: ReactNode }) {
           data-slot="composition"
         >
           {children}
-        </motion.div>
+        </motion.main>
       ) : (
-        <div
+        <main
           className="grid gap-4 md:gap-6"
           style={{ display: "grid", ...morph }}
           aria-live="polite"
           data-slot="composition"
         >
           {children}
-        </div>
+        </main>
       )}
       <FooterNotice />
       <CommandMenu />

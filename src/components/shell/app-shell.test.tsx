@@ -240,12 +240,33 @@ it("morphs the composition through motion with the pinned grid values", () => {
     </AppShell>,
   );
 
-  expect(motionState.spied).toEqual(["div"]);
+  expect(motionState.spied).toEqual(["main"]);
   expect(motionState.lastProps?.animate).toEqual({
     gridTemplateAreas: template.areas,
     gridTemplateColumns: template.columns,
     gridTemplateRows: template.rows,
   });
+});
+
+it("renders the composition as the one main landmark", () => {
+  // SPEC-FE §2: pages render StageSections as direct grid children, so
+  // the shell owns the app's single <main> (Task 36 fix round: the
+  // scaffold page's landmark was removed with its page).
+  navState.pathname = STAGE_ROUTES.selecting_asset;
+  motionState.reduced = true;
+  render(
+    <AppShell>
+      <StageSection area="header">
+        <h1>What would you like to understand?</h1>
+      </StageSection>
+    </AppShell>,
+  );
+
+  const main = screen.getByRole("main");
+  expect(main.getAttribute("data-slot")).toBe("composition");
+  expect(
+    main.querySelector('[data-area="header"]'),
+  ).not.toBeNull();
 });
 
 it("the shell has no axe violations", async () => {
