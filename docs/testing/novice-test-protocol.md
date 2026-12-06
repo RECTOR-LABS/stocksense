@@ -28,11 +28,11 @@ Run each session one-on-one, against a deployment reachable by the participant (
 
 **Before the first task — read aloud, verbatim:**
 
-> "You're going to try a website that compares tokenized stocks. I will not explain how it works beforehand — that is the point of the test. Use it the way you would on your own. You can't break anything, and nothing you do here can move money: the app never asks for a private key and never signs or sends anything. Please think out loud. If you get stuck, say so — I'll note it and we'll move on; I may not be able to help. The session is recorded (screen + your face/voice) for test notes only."
+> "You're going to try a website that compares tokenized stocks. I will not explain how it works beforehand — that is the point of the test. Use it the way you would on your own. You can't break anything in this session, and no money can move during it — I'll explain how all of that works at the end. Please think out loud. If you get stuck, say so — I'll note it and we'll move on; I may not be able to help. The session is recorded (screen + your face/voice) for test notes only."
 
 **Per task — read the task text, then stay quiet.** Hand the participant the task phrased as a goal, not instructions. For example, task 1: "This app covers NVIDIA. Find it, and tell me what you learn about the two versions of it you could hold." Never name screens, buttons, or the answer.
 
-**No teaching before the test.** Do not demo, preview, hint, or explain any screen, term, or flow before or during a task. After all nine tasks, answer questions freely and record them as findings.
+**No teaching before the test.** Do not demo, preview, hint, or explain any screen, term, or flow before or during a task — including the app's safety properties (no private key request, nothing signed or broadcast): tasks 8 and 9 measure whether participants discover those from the interface, so stating them beforehand would teach the answer. After all nine tasks, answer questions freely and state the app-level properties plainly at the debrief; record them as findings.
 
 **No assumption that arbitrary unfunded wallets work** (PRD §9.1 #3). Do not hand participants a wallet and imply it will just work: the funded demo taker is a precondition for the preview step. If a participant asks to connect their own wallet, let them observe the flow with the funded demo taker and record their reaction; do not promise their unfunded wallet would succeed.
 
@@ -55,7 +55,7 @@ Per session, confirm every item before the participant starts:
 
 | Metric | Threshold | Applies to |
 |---|---|---|
-| Comprehension rows | ≥ 4/5 participants per row | Tasks 2, 3, 4, 5, 6, 9 (rows whose pass condition is written as ≥4/5) |
+| Comprehension rows | ≥ 4/5 participants per row | Tasks 2, 3, 4, 5, 6, 9 — the comprehension rows. Tasks 2, 4, 5, 6, 9 carry ≥4/5 in their verbatim pass conditions; task 3's condition names the comprehension itself and is scored at the plan's comprehension bar (≥4/5) |
 | Everyone-pass rows | 5/5 participants | Tasks 1 (within 60 s), 7, 8; plus "everyone understands nothing was signed or sent" in task 9 |
 | Unassisted completion | ≥ 80% | Core tasks across the panel |
 | Median stock-to-receipt | ≤ 3 minutes | Median across the five sessions |
