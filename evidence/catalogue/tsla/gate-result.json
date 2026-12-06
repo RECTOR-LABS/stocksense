@@ -3,23 +3,23 @@
   "rwaId": "tesla",
   "xstocksMint": "XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB",
   "ondoVariantId": "tesla-ondo-tokenized-stock",
-  "pass": false,
+  "pass": true,
   "checks": {
-    "identity": false,
-    "routeCoverage": false,
-    "tradeFreshness": false,
+    "identity": true,
+    "routeCoverage": true,
+    "tradeFreshness": true,
     "onchainExtensions": true,
     "multiplierContract": true
   },
-  "verifiedAt": "2026-12-05T18:39:34.254Z",
+  "verifiedAt": "2026-12-06T17:07:23.309Z",
   "notes": [
-    "gate A day-1 evidence (evidence/day-1/gate-a-2026-12-05.json, ran 2026-12-04T22:05:14-05:00): gate A route coverage FAILED — 5 recorded attempt(s), none all-indexed; resolution: check (2) route coverage failed for NVDA — 5/5 quote attempts contained an unverifiable route (attempt 1: CG_ROUTE_POOL_MISMATCH — pool 8hotzuT21Lj9ekjHV7GBBxp8NaaCDk5MVx7d7GmKdc17 did not resolve via pools/{ammKey}); t…; gate A trade freshness not evaluated — no verified route (gate A check (2) unresolved)",
-    "gate B identity conflict with gate A — ok=true, recorded mint missing vs XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB",
+    "gate A catalogue evidence (evidence/catalogue/tsla/gate-a.json, ran 2026-12-06T12:03:21-05:00): gate A route coverage PASS (1 recorded attempt(s) on live evidence; 2 verified hop(s)); gate A trade freshness PASS (2 variant-side pool(s) with a non-anomalous trade within 24h)",
+    "gate B identity corroborates gate A (mint agreement on the funded-flow smoke)",
     "gate B funded-taker preflight insufficient (resolution: FUNDED_TAKER_INSUFFICIENT: sol short — actual 0 < required 115000 (signature 5000 + prioritization estimate 100000 + ata rent 0 + margin 10000) — no unfunded f…) — flow-level Day-1 gate, not one of the five §2.3 admission checks",
     "gate C 1630 pending — outside checkpoint window — 2026-12-05 is not a trading day (wall clock 2026-12-05T06:23:03 ET); gate C 1630 runs 16:25:00-16:45:00 ET on a trading day",
     "gate C pre_market pending — outside checkpoint window — 2026-12-05 is not a trading day (wall clock 2026-12-05T06:23:05 ET); gate C pre_market runs 04:00:00-09:30:00 ET on a trading day",
     "onchain extensions read clean at slot 455891122 — paused=false, transferHook program none (unenforced), scaledUi multiplier 1",
     "multiplier dual-source agreement — xStocks currentMultiplier equals the onchain scaledUi multiplier (1)",
-    "TSLA not admitted — failing checks: identity, routeCoverage, tradeFreshness; the judge path answers UNSUPPORTED_ASSET for this asset until its catalogue-entry evidence re-runs clean (SPEC-BE §2.3)"
+    "TSLA admitted to the catalogue under SPEC-BE §2.3 (all five admission checks pass)"
   ]
 }
