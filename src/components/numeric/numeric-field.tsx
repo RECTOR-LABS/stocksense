@@ -115,7 +115,7 @@ export function NumericField({
               ) : null}
             </span>
           </TooltipTrigger>
-          <TooltipContent className="flex flex-col gap-0.5">
+          <TooltipContent className="flex flex-col gap-0.5 tabular-nums">
             <span>
               {asOfLabel} {field.asOf}
             </span>

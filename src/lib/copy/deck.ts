@@ -119,6 +119,11 @@ export const UI_STRINGS = {
   /** Session and warning banners (SPEC-FE §5 state rows; SPEC-UIUX §8/§13). */
   staleBanner: "Signal stale — these numbers may be out of date.",
   expiredBanner: "This comparison expired. Refresh to re-run it.",
+  // /preview has no Refresh control (the T44 review minor): its expired
+  // state recovers through the confirmation dialog — the copy names the
+  // control the screen actually offers.
+  expiredBannerPreview:
+    "This comparison expired. Tick the confirmation box again to run a fresh preview.",
   haltVsPauseWarning:
     "The issuer's primary market has halted trading. This is not an onchain pause: transfers of {variant} still work, so the comparison and preview stay available.",
   sessionBanners: {
@@ -205,7 +210,12 @@ export const UI_STRINGS = {
 
   /** Compare screen (SPEC-FE §2 route 2 field names; SPEC-UIUX §3.2/§14). */
   compare: {
-    detail: "Detail",
+    // Two distinct detail surfaces share this screen (route evidence on the
+    // verified card, second-issuer identity on the unavailable card) —
+    // identical trigger names would be ambiguous to assistive tech
+    // (Task 45 sweep fix: WCAG labels-describe-purpose).
+    routeDetail: "Route details",
+    issuerDetail: "Issuer details",
     settlementToken: "Settlement token",
     displayedUnits: "Displayed units",
     marketContext: "Tokenized market",

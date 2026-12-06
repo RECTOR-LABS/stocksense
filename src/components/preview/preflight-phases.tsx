@@ -193,7 +193,7 @@ function PreflightPanel({
               type="checkbox"
               checked={confirmed}
               onChange={(event) => onConfirmedChange(event.target.checked)}
-              className="size-4 rounded-[4px] accent-brand-text"
+              className="size-4 rounded-[4px] accent-brand-text focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
             />
             <Label htmlFor={CONFIRM_ID} className="text-sm text-content-default">
               {s.confirmLabel}
@@ -439,7 +439,7 @@ export function PreviewScreen() {
               >
                 <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
                 <span>
-                  {expired ? UI_STRINGS.expiredBanner : UI_STRINGS.staleBanner}
+                  {expired ? UI_STRINGS.expiredBannerPreview : UI_STRINGS.staleBanner}
                 </span>
               </div>
             ) : null}

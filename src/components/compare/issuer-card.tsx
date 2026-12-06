@@ -240,10 +240,10 @@ export function IssuerCard({ receipt, onCompareQuote }: IssuerCardProps) {
               variant="outline"
               className="focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 active:opacity-70"
             >
-              {fields.detail}
+              {fields.routeDetail}
             </Button>
           }
-          title={fields.detail}
+          title={fields.routeDetail}
         >
           <Accordion
             type="single"

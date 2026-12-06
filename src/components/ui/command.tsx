@@ -163,7 +163,9 @@ function CommandShortcut({
     <span
       data-slot="command-shortcut"
       className={cn(
-        "ml-auto text-xs tracking-widest text-muted-foreground",
+        // Task 45 sweep: no tracked labels (sloplint floor) — the shortcut
+        // hint reads in the body face, a step smaller, untracked.
+        "ml-auto text-xs text-muted-foreground",
         className
       )}
       {...props}

@@ -12,7 +12,7 @@ import {
   formatFieldValue,
   isResolvableSourceRef,
 } from "@/components/numeric/numeric-field";
-import { ProvenancePanel } from "@/components/receipt/provenance-table";
+import { ProvenancePanel, ProvenanceSkeleton } from "@/components/receipt/provenance-table";
 import { TermsDialog } from "@/components/terms/terms-dialog";
 import { SessionPill } from "@/components/session/session-pill";
 import { StageSection } from "@/components/shell/stage-section";
@@ -229,22 +229,35 @@ function ReceiptHero({
 }
 
 /**
- * Receipt-surface skeleton (SPEC-FE §7 loading row): attribution stays
- * visible; the deck's queue-aware copy renders only while a fetch is
- * actually running (Refresh lives in the header row).
+ * Receipt-surface skeleton (SPEC-FE §7 loading row): mirrors the loaded
+ * hero's row structure — banner slot, headline block, premium row,
+ * exposure line, equal-width action slots — so the loaded receipt lands
+ * in the same footprint (the Task 45 no-layout-shift rule; boxes pinned
+ * by tests/e2e/viewport.spec.ts within 2px). The queue-aware copy renders
+ * only while a fetch is actually running (Refresh lives in the header
+ * row).
  */
 function ReceiptSkeleton({ loading }: { loading: boolean }) {
   return (
-    <div className="flex h-full flex-col gap-4 rounded-2xl border border-border-subtle bg-card p-6">
-      <div className="flex items-center gap-2">
-        <DataSourceBadge provider="coingecko" />
-        <DataSourceBadge provider="jupiter" />
-        <DataSourceBadge provider="alpaca" />
+    <div
+      data-slot="receipt-skeleton"
+      className="flex h-full flex-col gap-4 rounded-2xl border border-border-subtle bg-card p-6"
+    >
+      <Skeleton className="h-[78px] w-full rounded-lg sm:h-[58px]" />
+      <div className="flex flex-col gap-1">
+        <Skeleton className="h-5 w-32" />
+        <Skeleton className="h-9 w-64" />
       </div>
-      <Skeleton className="h-8 w-32" />
-      <Skeleton className="h-5 w-48" />
-      <Skeleton className="h-5 w-full" />
-      <Skeleton className="h-5 w-full" />
+      <div className="flex items-center justify-between gap-4">
+        <Skeleton className="h-5 w-36" />
+        <Skeleton className="h-5 w-20 rounded-full" />
+      </div>
+      <Skeleton className="h-[23px] w-full" />
+      <div className="mt-auto flex flex-wrap items-center gap-2">
+        <Skeleton className="h-9 w-[230px]" />
+        <Skeleton className="h-9 w-[169px]" />
+        <Skeleton className="h-9 w-[107px]" />
+      </div>
       {loading ? (
         <p className="text-sm text-content-subtle">{UI_STRINGS.queueSkeleton}</p>
       ) : null}
@@ -306,7 +319,13 @@ export function ReceiptScreen() {
           {selectedAsset}
         </h1>
         <div className="flex items-center gap-2">
-          {ok ? <SessionPill session={ok.session} /> : null}
+          {pending ? (
+            // The session pill's loading slot (Task 45 no-layout-shift
+            // rule): the loaded pill lands in the reserved chip.
+            <Skeleton className="h-[38px] w-[242px] rounded-full sm:h-[22px] sm:w-[265px]" />
+          ) : ok ? (
+            <SessionPill session={ok.session} />
+          ) : null}
           <Button
             type="button"
             variant="outline"
@@ -348,7 +367,11 @@ export function ReceiptScreen() {
       </StageSection>
 
       <StageSection area="evidence" className="min-h-0">
-        {ok ? <ProvenancePanel receipt={ok} /> : null}
+        {pending ? (
+          <ProvenanceSkeleton />
+        ) : ok ? (
+          <ProvenancePanel receipt={ok} />
+        ) : null}
       </StageSection>
     </>
   );

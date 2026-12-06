@@ -7,9 +7,11 @@ import {
   AccordionItem,
   AccordionTrigger,
 } from "@/components/ui/accordion";
+import { Skeleton } from "@/components/ui/skeleton";
 import type { NumericField as NumericFieldData } from "@/lib/contracts/numeric";
 import type { Receipt } from "@/lib/contracts/receipt";
 import { formatCopy, UI_STRINGS } from "@/lib/copy/deck";
+import { cn } from "cn";
 
 /**
  * One provenance row: deck label left, the receipt's number right as a
@@ -156,6 +158,75 @@ export function ProvenancePanel({ receipt }: { receipt: Receipt }) {
       </dl>
 
       <IntegritySection receipt={receipt} />
+    </div>
+  );
+}
+
+/**
+ * The evidence panel's loading mirror (Task 45 no-layout-shift rule): the
+ * same section structure as `ProvenancePanel` — heading, six label/value
+ * rows with wrapped evidence pointers, integrity block — so the loaded
+ * panel lands in the reserved footprint (boxes pinned by
+ * tests/e2e/viewport.spec.ts within 2px). The recorded receipt's provenance
+ * is a fixed row set, so the mirror is exact for the states the harness
+ * drives.
+ */
+export function ProvenanceSkeleton() {
+  return (
+    <div
+      data-slot="provenance-skeleton"
+      className="flex h-full flex-col gap-4 rounded-2xl border border-border-subtle bg-card p-6"
+    >
+      <Skeleton className="h-7 w-56" />
+      <dl className="flex flex-col gap-3">
+        <ProvenanceSkeletonRow sourceClassName="h-32 w-20 sm:h-[190px] sm:w-40" withBadge />
+        <ProvenanceSkeletonRow sourceClassName="h-[30px] w-20 sm:h-4 sm:w-40" withBadge />
+        <ProvenanceSkeletonRow sourceClassName="h-4 w-24 sm:w-32" />
+        <ProvenanceSkeletonRow sourceClassName="h-[30px] w-20 sm:w-32" withBadge />
+        <ProvenanceSkeletonRow sourceClassName="h-[30px] w-20 sm:w-32" withBadge />
+        <ProvenanceSkeletonRow sourceClassName="h-4 w-24 sm:w-32" />
+      </dl>
+      <div className="mt-auto flex flex-col gap-3">
+        <Skeleton className="h-5 w-32" />
+        <dl className="flex flex-col gap-2 rounded-xl bg-bg-muted p-4 text-sm">
+          <div className="flex items-baseline justify-between gap-4">
+            <Skeleton className="h-5 w-28" />
+            <Skeleton className="h-10 w-36 sm:h-5 sm:w-56" />
+          </div>
+          <div className="flex items-baseline justify-between gap-4">
+            <Skeleton className="h-5 w-32" />
+            <Skeleton className="h-10 w-36 sm:h-5 sm:w-56" />
+          </div>
+        </dl>
+        <Skeleton className="h-[52px] w-full" />
+      </div>
+    </div>
+  );
+}
+
+/**
+ * One mirror row over ProvenanceRow's exact wrapper classes: label slot,
+ * the value line with its badge chip, and the wrapped evidence-pointer
+ * slot — heights at the recorded line boxes (text-xs 16, base line 24,
+ * the pointer's measured wraps).
+ */
+function ProvenanceSkeletonRow({
+  sourceClassName,
+  withBadge,
+}: {
+  sourceClassName: string;
+  withBadge?: boolean;
+}) {
+  return (
+    <div className="flex flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4">
+      <Skeleton className="h-4 w-24 shrink-0" />
+      <dd className="min-w-0 text-right">
+        <span className="inline-flex items-center justify-end gap-1.5">
+          <Skeleton className="h-[18px] w-24" />
+          {withBadge ? <Skeleton className="h-[17px] w-14 rounded-full" /> : null}
+          <Skeleton className={cn("min-w-0", sourceClassName)} />
+        </span>
+      </dd>
     </div>
   );
 }

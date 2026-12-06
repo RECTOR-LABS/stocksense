@@ -354,16 +354,20 @@ it("renders the transport-error state with the one-call Refresh retry and recove
 it("authors the detail view once as a Dialog on desktop for both cards", () => {
   const { container } = renderOkNvda();
 
-  // Two DetailSurfaces per card — pool detail and issuer terms
-  // (Task 42) — across both cards.
+  // Two DetailSurfaces per card — route/issuer detail and issuer terms
+  // (Task 42) — across both cards. The Task 45 sweep split the shared
+  // "Detail" name into two distinct, purpose-describing labels.
   const surfaces = container.querySelectorAll('[data-detail-surface="dialog"]');
   expect(surfaces).toHaveLength(4);
   expect(container.querySelectorAll('[data-detail-surface="drawer"]')).toHaveLength(0);
-  // Authored once: the same deck-labeled trigger renders on both cards.
-  const triggers = [...container.querySelectorAll('[data-detail-surface="dialog"]')]
+  const routeTriggers = [...container.querySelectorAll('[data-detail-surface="dialog"]')]
     .map((surface) => surface.querySelector("button"))
-    .filter((button) => button?.textContent === UI_STRINGS.compare.detail);
-  expect(triggers).toHaveLength(2);
+    .filter((button) => button?.textContent === UI_STRINGS.compare.routeDetail);
+  expect(routeTriggers).toHaveLength(1);
+  const issuerTriggers = [...container.querySelectorAll('[data-detail-surface="dialog"]')]
+    .map((surface) => surface.querySelector("button"))
+    .filter((button) => button?.textContent === UI_STRINGS.compare.issuerDetail);
+  expect(issuerTriggers).toHaveLength(1);
   const termsTriggers = [...container.querySelectorAll('[data-detail-surface="dialog"]')]
     .map((surface) => surface.querySelector("button"))
     .filter((button) => button?.textContent === UI_STRINGS.reviewIssuerTerms);
@@ -377,10 +381,14 @@ it("authors the detail view once as a vaul drawer on mobile for both cards", () 
   const surfaces = container.querySelectorAll('[data-detail-surface="drawer"]');
   expect(surfaces).toHaveLength(4);
   expect(container.querySelectorAll('[data-detail-surface="dialog"]')).toHaveLength(0);
-  const triggers = [...container.querySelectorAll('[data-detail-surface="drawer"]')]
+  const routeTriggers = [...container.querySelectorAll('[data-detail-surface="drawer"]')]
     .map((surface) => surface.querySelector("button"))
-    .filter((button) => button?.textContent === UI_STRINGS.compare.detail);
-  expect(triggers).toHaveLength(2);
+    .filter((button) => button?.textContent === UI_STRINGS.compare.routeDetail);
+  expect(routeTriggers).toHaveLength(1);
+  const issuerTriggers = [...container.querySelectorAll('[data-detail-surface="drawer"]')]
+    .map((surface) => surface.querySelector("button"))
+    .filter((button) => button?.textContent === UI_STRINGS.compare.issuerDetail);
+  expect(issuerTriggers).toHaveLength(1);
 });
 
 it("renders the quote availability badge on the unavailable branch from the deck", () => {

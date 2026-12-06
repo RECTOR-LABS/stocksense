@@ -70,10 +70,10 @@ export function SecondIssuerCard({
         <DetailSurface
           trigger={
             <Button type="button" variant="outline">
-              {UI_STRINGS.compare.detail}
+              {UI_STRINGS.compare.issuerDetail}
             </Button>
           }
-          title={UI_STRINGS.compare.detail}
+          title={UI_STRINGS.compare.issuerDetail}
         >
           <div className="flex flex-col gap-2 rounded-xl bg-bg-muted p-4 text-sm">
             {identity.issuerId ? (
