@@ -145,6 +145,45 @@ export const UI_STRINGS = {
     basisSeparator: "·",
     formulaLabel: "Formula",
   },
+
+  /** BlockedReceiptView (SPEC-UIUX §5.4): block moment and verbatim detail field labels. */
+  blockedView: {
+    observedAt: "Observed at",
+    detailLabels: {
+      ammKey: "failing pool (amm key)",
+      blockTimestamp: "newest trade (UTC)",
+      actualUsdc: "actual USDC (base units)",
+      requiredUsdc: "required USDC (base units)",
+      actualSolLamports: "actual SOL (lamports)",
+      requiredSolLamports: "required SOL (lamports)",
+      apiValue: "xStocks multiplier",
+      onchainValue: "onchain multiplier",
+    },
+  },
+
+  /** PreviewView (SPEC-FE §6.5): decoded transaction summary labels. */
+  preview: {
+    decodedInstructions: "Decoded instructions",
+    colProgram: "Program",
+    colInstruction: "Instruction",
+    colMints: "Mints",
+    colRawAmounts: "Raw amounts",
+    routeHops: "Route hops",
+    hopAmmKey: "pool (amm key)",
+    hopAmountIn: "amount in (raw)",
+    hopAmountOut: "amount out (raw)",
+    hopShare: "share",
+    feeBps: "Routing fee (bps)",
+    feeUnavailable: "not reported",
+    slippageBps: "Slippage tolerance (bps)",
+    validUntilBlock: "Valid until block height",
+    expiresAt: "Expires at",
+    simulation: "Simulation",
+    simulationPassed: "passed",
+    simulationFailed: "did not pass",
+    simulationLogs: "Logs",
+    diagnosticId: "Diagnostic ID",
+  },
 } as const satisfies Record<string, unknown> & {
   providerNames: Record<BadgeProvider, string>;
   attributionText: Record<BadgeProvider, string>;

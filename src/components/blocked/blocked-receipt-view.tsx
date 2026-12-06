@@ -1,0 +1,96 @@
+"use client";
+
+import { Button } from "@/components/ui/button";
+import type { BlockedReceipt } from "@/lib/contracts/blocked";
+import { COPY_DECK } from "@/lib/copy/blocked-copy";
+import { formatCopy, UI_STRINGS, type FormatContext } from "@/lib/copy/deck";
+
+const DETAIL_LABELS: Record<string, string> = UI_STRINGS.blockedView.detailLabels;
+
+export interface BlockedReceiptViewProps {
+  receipt: BlockedReceipt;
+  ctx: FormatContext;
+  onSafeNextAction?: () => void;
+}
+
+/**
+ * Detail entries in insertion order, every value verbatim (SPEC-UIUX
+ * §5.4): the failing amm key, newest trade timestamp, actual/required
+ * balances, both multiplier values. STALE_REFERENCE's `reference` object
+ * renders as its last close under the IEX-only label instead of a dumped
+ * snapshot. Null fields render nothing — absence is never coerced into a
+ * value. Detail fields the deck does not name fall back to their
+ * word-spaced key; the value still renders verbatim.
+ */
+function detailEntries(
+  detail: BlockedReceipt["detail"],
+): { label: string; value: string }[] {
+  const entries: { label: string; value: string }[] = [];
+  for (const [key, value] of Object.entries(detail)) {
+    if (value === null || value === undefined) continue;
+    if (key === "reference" && typeof value === "object") {
+      const reference = value as { lastClose?: unknown };
+      if (reference.lastClose !== undefined && reference.lastClose !== null) {
+        entries.push({ label: UI_STRINGS.lastCloseLabel, value: String(reference.lastClose) });
+      }
+      continue;
+    }
+    const label =
+      DETAIL_LABELS[key] ?? key.replace(/([A-Z])/g, " $1").trim().toLowerCase();
+    entries.push({
+      label,
+      value: typeof value === "object" ? JSON.stringify(value) : String(value),
+    });
+  }
+  return entries;
+}
+
+/**
+ * Blocked receipt view (SPEC-FE §6.4): the copy-deck entry for `reason`
+ * as a designed moment — what failed, why it matters, exactly one safe
+ * next action — with the server's detail fields rendered verbatim when
+ * present. Never styled as an error: a block is an honest, calm outcome
+ * (SPEC-UIUX §14).
+ */
+export function BlockedReceiptView({ receipt, ctx, onSafeNextAction }: BlockedReceiptViewProps) {
+  const copy = formatCopy(COPY_DECK[receipt.reason], ctx);
+  const entries = detailEntries(receipt.detail);
+
+  return (
+    <section
+      data-slot="blocked-receipt-view"
+      data-reason={receipt.reason}
+      className="flex flex-col gap-4 rounded-2xl border border-border-subtle bg-card p-6"
+    >
+      <h2 className="text-lg leading-snug font-semibold text-content-emphasis">
+        {copy.whatFailed}
+      </h2>
+      <p className="max-w-[60ch] text-sm text-content-subtle">{copy.whyItMatters}</p>
+      {entries.length > 0 ? (
+        <dl className="flex flex-col gap-2 rounded-xl bg-bg-muted p-4 text-sm">
+          {entries.map((entry) => (
+            <div key={entry.label} className="flex items-baseline justify-between gap-4">
+              <dt className="shrink-0 text-content-subtle">{entry.label}</dt>
+              <dd className="min-w-0 text-right font-mono tabular-nums break-all text-content-default">
+                {entry.value}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      ) : null}
+      <div>
+        <Button
+          type="button"
+          onClick={onSafeNextAction}
+          className="focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+        >
+          {copy.safeNextAction}
+        </Button>
+      </div>
+      <p className="text-xs text-content-muted">
+        {UI_STRINGS.blockedView.observedAt}{" "}
+        <span className="tabular-nums">{receipt.asOf}</span>
+      </p>
+    </section>
+  );
+}
