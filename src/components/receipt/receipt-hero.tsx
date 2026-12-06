@@ -21,7 +21,9 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ExternalLink } from "lucide-react";
 import type { Receipt } from "@/lib/contracts/receipt";
 import { formatCopy, UI_STRINGS, type FormatContext } from "@/lib/copy/deck";
+import { cn } from "cn";
 import { useShellStore } from "@/lib/state/shell-store";
+import { isExpired, useExpiry } from "@/lib/state/use-expiry";
 import { useReceipt } from "@/lib/state/use-receipt";
 
 /** Route 6 (SPEC-FE §2): the receipt's forward action decodes the preview. */
@@ -98,13 +100,26 @@ function WarningBanner({ children }: { children: ReactNode }) {
  * field, and a tokenized-market context line must never be fabricated
  * (a reference trend would be the underlying's, which this surface never
  * shows).
+ *
+ * The §13 `stale` row: when `stale` is set the inline notice renders above
+ * the numbers, the values dim, the forward CTA disables, and "Re-run
+ * analysis" replaces it as the primary; once `expired`, "Refresh" is the
+ * single flow action (SPEC-FE §4.4).
  */
 function ReceiptHero({
   receipt,
+  stale = false,
+  expired = false,
+  onRerun,
+  onRefresh,
   onPreview,
   onDoNothing,
 }: {
   receipt: Receipt;
+  stale?: boolean;
+  expired?: boolean;
+  onRerun: () => void;
+  onRefresh: () => void;
   onPreview: () => void;
   onDoNothing: () => void;
 }) {
@@ -119,13 +134,24 @@ function ReceiptHero({
   return (
     <div
       data-slot="receipt-hero"
+      data-stale={stale || undefined}
       className="flex h-full flex-col gap-4 rounded-2xl border border-border-subtle bg-card p-6"
     >
       {receipt.warnings.map((warning) => (
         <WarningBanner key={warning.kind}>{warning.message}</WarningBanner>
       ))}
+      {stale ? (
+        <div
+          data-slot="stale-banner"
+          role="status"
+          className="flex items-start gap-2 rounded-lg border border-border-subtle bg-warning-subtle px-3 py-2 text-sm text-warning-emphasis"
+        >
+          <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
+          <span>{expired ? UI_STRINGS.expiredBanner : UI_STRINGS.staleBanner}</span>
+        </div>
+      ) : null}
 
-      <div className="flex flex-col gap-1">
+      <div className={cn("flex flex-col gap-1", stale && "opacity-60")}>
         <span className="text-sm text-content-subtle">
           {UI_STRINGS.receipt.totalCashOutlayLabel}
         </span>
@@ -140,7 +166,7 @@ function ReceiptHero({
         </div>
       </div>
 
-      <div className="flex items-center justify-between gap-4">
+      <div className={cn("flex items-center justify-between gap-4", stale && "opacity-60")}>
         <span className="text-sm text-content-subtle">
           {UI_STRINGS.amount.allInPremiumLabel}
         </span>
@@ -152,14 +178,38 @@ function ReceiptHero({
         </span>
       </div>
 
-      <p className="max-w-prose text-sm leading-relaxed tabular-nums text-content-subtle">
+      <p
+        className={cn(
+          "max-w-prose text-sm leading-relaxed tabular-nums text-content-subtle",
+          stale && "opacity-60",
+        )}
+      >
         {formatCopy(UI_STRINGS.receipt.exposureLine, ctx)}
       </p>
 
       <div className="mt-auto flex flex-wrap items-center gap-2">
+        {expired ? (
+          <Button
+            type="button"
+            onClick={onRefresh}
+            className="focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 active:opacity-70"
+          >
+            {UI_STRINGS.refresh}
+          </Button>
+        ) : stale ? (
+          <Button
+            type="button"
+            onClick={onRerun}
+            className="focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 active:opacity-70"
+          >
+            {UI_STRINGS.rerunAnalysis}
+          </Button>
+        ) : null}
         <Button
           type="button"
           onClick={onPreview}
+          disabled={stale}
+          variant={stale ? "outline" : undefined}
           className="focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 active:opacity-70"
         >
           {UI_STRINGS.previewUnsignedTransaction}
@@ -208,18 +258,29 @@ function ReceiptSkeleton({ loading }: { loading: boolean }) {
  * Hero (headline, delta badge, warnings, equal-weight actions) beside the
  * provenance panel; a blocked receipt renders `BlockedReceiptView` as the
  * full stage. Refresh re-runs the one receipt fetch and reports through
- * `toast.promise`.
+ * `toast.promise`. The expiry countdown (§4.4) drives the ruled policy:
+ * at `expiresAt − 5s` the stale notice appears, the forward CTA disables,
+ * and exactly one refetch runs under it; past expiry, Refresh is the
+ * single action. While the stale episode's refetch is in flight the
+ * receipt keeps rendering — the skeleton would erase the numbers the
+ * notice is about.
  */
 export function ReceiptScreen() {
   const selectedAsset = useShellStore((state) => state.selectedAsset);
   const receipt = useShellStore((state) => state.receipt);
   const router = useRouter();
   const { status, refresh } = useReceipt();
+  const expiry = useExpiry({
+    expiresAt: receipt?.status === "ok" ? receipt.expiresAt : null,
+    onExpire: refresh,
+  });
+  const stale = expiry.stale;
+  const expired = isExpired(expiry);
 
   const ok = receipt?.status === "ok" ? receipt : null;
   const blocked = receipt?.status === "blocked" ? receipt : null;
   const loading = status === "loading";
-  const pending = loading || receipt === undefined;
+  const pending = receipt === undefined || (loading && !stale);
 
   const refreshWithToast = useCallback(() => {
     const refreshOutcome = refresh().then((settled) => {
@@ -276,6 +337,10 @@ export function ReceiptScreen() {
         ) : ok ? (
           <ReceiptHero
             receipt={ok}
+            stale={stale}
+            expired={expired}
+            onRerun={refreshWithToast}
+            onRefresh={refreshWithToast}
             onPreview={() => router.push(PREVIEW_ROUTE)}
             onDoNothing={() => router.push(ENTRY_ROUTE)}
           />

@@ -118,6 +118,7 @@ export const UI_STRINGS = {
 
   /** Session and warning banners (SPEC-FE §5 state rows; SPEC-UIUX §8/§13). */
   staleBanner: "Signal stale — these numbers may be out of date.",
+  expiredBanner: "This comparison expired. Refresh to re-run it.",
   haltVsPauseWarning:
     "The issuer's primary market has halted trading. This is not an onchain pause: transfers of {variant} still work, so the comparison and preview stay available.",
   sessionBanners: {

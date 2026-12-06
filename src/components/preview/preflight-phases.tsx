@@ -2,7 +2,7 @@
 
 import { TriangleAlert } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useCallback, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 
 import { cn } from "cn";
 
@@ -27,6 +27,7 @@ import type { Receipt } from "@/lib/contracts/receipt";
 import { COPY_DECK } from "@/lib/copy/blocked-copy";
 import { UI_STRINGS } from "@/lib/copy/deck";
 import { useShellStore } from "@/lib/state/shell-store";
+import { isExpired, useExpiry } from "@/lib/state/use-expiry";
 
 /** Route 6 (SPEC-FE §2): "Start over" is a real action — back to the entry. */
 const ENTRY_ROUTE = "/";
@@ -332,6 +333,10 @@ function BlockedActions({
  * the client never sees key material (SPEC-BE §2.2). Blocked previews
  * render the full-stage `BlockedReceiptView` with the fixed statement
  * policy: "Nothing has been signed or sent." renders only on success.
+ * The expiry countdown (§4.4) shows the stale notice in the window and
+ * dims the decoded numbers; past expiry the confirmation voids and the
+ * old transaction drops — the confirm dialog must be ticked again before
+ * any second POST, which is never fired automatically.
  */
 export function PreviewScreen() {
   const selectedAsset = useShellStore((state) => state.selectedAsset);
@@ -345,6 +350,30 @@ export function PreviewScreen() {
   const ok = receipt?.status === "ok" ? receipt : null;
   const storedBlocked = receipt?.status === "blocked" ? receipt : null;
   const building = phase === "decode";
+
+  const shownSuccess = preview !== null && !("status" in preview) ? preview : null;
+  // The receipt's quote expiry and the decoded transaction's own expiry
+  // both govern (SPEC-FE §4.4); the earliest runs the countdown.
+  const expiries = [ok?.expiresAt, shownSuccess?.expiresAt].filter(
+    (value): value is string => typeof value === "string",
+  );
+  const effectiveExpiry =
+    expiries.length > 0
+      ? expiries.reduce((a, b) => (Date.parse(b) < Date.parse(a) ? b : a))
+      : null;
+  const expiry = useExpiry({ expiresAt: effectiveExpiry });
+  const stale = expiry.stale;
+  const expired = isExpired(expiry);
+
+  // Expiry voids the stored confirmation and drops any decoded
+  // transaction: a second POST needs a fresh confirm-dialog tick, and the
+  // old transaction is never reused. A POST is never automatic.
+  useEffect(() => {
+    if (!expired) return;
+    setConfirmed(false);
+    setPreview(null);
+    setPhase("preflight");
+  }, [expired]);
 
   const runPreview = useCallback(async (): Promise<void> => {
     if (ok === null) return;
@@ -402,6 +431,18 @@ export function PreviewScreen() {
         ) : (
           <div className="flex h-full flex-col gap-4">
             <PhaseProgress phase={phase} />
+            {stale ? (
+              <div
+                data-slot="stale-banner"
+                role="status"
+                className="flex items-start gap-2 rounded-lg border border-border-subtle bg-warning-subtle px-3 py-2 text-sm text-warning-emphasis"
+              >
+                <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
+                <span>
+                  {expired ? UI_STRINGS.expiredBanner : UI_STRINGS.staleBanner}
+                </span>
+              </div>
+            ) : null}
             {preview === null ? (
               building ? (
                 <PreviewBuildingSkeleton />
@@ -417,7 +458,10 @@ export function PreviewScreen() {
               )
             ) : (
               <>
-                <section data-slot="preview-tx-surface" className="flex flex-col gap-4">
+                <section
+                  data-slot="preview-tx-surface"
+                  className={cn("flex flex-col gap-4", stale && "opacity-60")}
+                >
                   <h2 className="text-lg font-semibold tracking-tight text-content-emphasis">
                     {UI_STRINGS.previewScreen.transactionHeading}
                   </h2>

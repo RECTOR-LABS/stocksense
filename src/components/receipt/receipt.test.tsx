@@ -6,6 +6,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { ReceiptScreen } from "@/components/receipt/receipt-hero";
 import type { BlockedReceipt } from "@/lib/contracts/blocked";
 import { FIXTURE_OK_NVDA } from "@/lib/contracts/fixtures";
+import type { Receipt } from "@/lib/contracts/receipt";
 import { COPY_DECK } from "@/lib/copy/blocked-copy";
 import { UI_STRINGS } from "@/lib/copy/deck";
 import { resetReceiptFlowForTest } from "@/lib/state/use-receipt";
@@ -64,6 +65,16 @@ function stubMatchMedia(matches: Record<string, boolean> = {}) {
 
 const DESKTOP_QUERY = "(min-width: 48rem)";
 
+/**
+ * Non-expired twin for tests whose subject is not expiry: the Task 44
+ * policy renders stale states for expired receipts, so those pins must
+ * observe the receipt's normal (fresh) rendering contract.
+ */
+const FRESH_OK_NVDA: Receipt = {
+  ...FIXTURE_OK_NVDA,
+  expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+};
+
 beforeEach(() => {
   navState.push.mockClear();
   toastState.promise.mockClear();
@@ -81,14 +92,14 @@ beforeEach(() => {
   });
 });
 
-function renderOkNvda() {
+function renderOkNvda(receipt: Receipt = FIXTURE_OK_NVDA) {
   const spy = vi.fn<
     (url: RequestInfo | URL, init?: RequestInit) => Promise<Response>
   >(async () => {
     throw new Error("no screen may re-run the pipeline");
   });
   vi.stubGlobal("fetch", spy);
-  useShellStore.getState().setReceipt(FIXTURE_OK_NVDA);
+  useShellStore.getState().setReceipt(receipt);
   return render(<ReceiptScreen />);
 }
 
@@ -120,7 +131,7 @@ it("renders the formatted total-cash-outlay headline and the signed premium delt
 });
 
 it("carries the receipt's warnings inline as status banners", () => {
-  const { container } = renderOkNvda();
+  const { container } = renderOkNvda(FRESH_OK_NVDA);
 
   const banners = container.querySelectorAll('[data-slot="inline-banner"]');
   expect(banners.length).toBe(FIXTURE_OK_NVDA.warnings.length);
@@ -199,7 +210,7 @@ it("shows the integrity section collapsed with asOf and expiresAt visible outsid
 });
 
 it("renders the three action buttons with equal prominence and exact labels", async () => {
-  const { container } = renderOkNvda();
+  const { container } = renderOkNvda(FRESH_OK_NVDA);
   const user = userEvent.setup();
 
   const preview = screen.getByRole("button", {
@@ -232,7 +243,7 @@ it("renders the three action buttons with equal prominence and exact labels", as
 
 it("navigates: Preview unsigned transaction to /preview, Do nothing back to /", async () => {
   const user = userEvent.setup();
-  renderOkNvda();
+  renderOkNvda(FRESH_OK_NVDA);
 
   await user.click(
     screen.getByRole("button", { name: UI_STRINGS.previewUnsignedTransaction }),
@@ -271,7 +282,7 @@ it("renders the queue-aware skeleton while a refresh is running, with Refresh di
     "fetch",
     vi.fn(() => new Promise<Response>(() => {})),
   );
-  useShellStore.getState().setReceipt(FIXTURE_OK_NVDA);
+  useShellStore.getState().setReceipt(FRESH_OK_NVDA);
   render(<ReceiptScreen />);
 
   await user.click(screen.getByRole("button", { name: UI_STRINGS.refresh }));
@@ -281,8 +292,8 @@ it("renders the queue-aware skeleton while a refresh is running, with Refresh di
 
 it("Refresh re-runs the receipt fetch exactly once and reports through toast.promise", async () => {
   const user = userEvent.setup();
-  const spy = stubFetch(200, FIXTURE_OK_NVDA);
-  useShellStore.getState().setReceipt(FIXTURE_OK_NVDA);
+  const spy = stubFetch(200, FRESH_OK_NVDA);
+  useShellStore.getState().setReceipt(FRESH_OK_NVDA);
   render(<ReceiptScreen />);
 
   await user.click(screen.getByRole("button", { name: UI_STRINGS.refresh }));
@@ -292,13 +303,13 @@ it("Refresh re-runs the receipt fetch exactly once and reports through toast.pro
   const toastPromise = toastState.promise.mock.calls[0]?.[0] as Promise<void>;
   await toastPromise;
   // The refreshed receipt landed in the store — one call, honest result.
-  expect(useShellStore.getState().receipt).toEqual(FIXTURE_OK_NVDA);
+  expect(useShellStore.getState().receipt).toEqual(FRESH_OK_NVDA);
 });
 
 it("toast.promise reports failure and the previous receipt stays shown when the re-run fails", async () => {
   const user = userEvent.setup();
   vi.stubGlobal("fetch", vi.fn(() => Promise.reject(new Error("network down"))));
-  useShellStore.getState().setReceipt(FIXTURE_OK_NVDA);
+  useShellStore.getState().setReceipt(FRESH_OK_NVDA);
   render(<ReceiptScreen />);
 
   await user.click(screen.getByRole("button", { name: UI_STRINGS.refresh }));
