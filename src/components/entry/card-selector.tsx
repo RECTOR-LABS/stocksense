@@ -1,8 +1,16 @@
 "use client";
 
+import { Inbox } from "lucide-react";
 import { useRouter } from "next/navigation";
 
 import { Button } from "@/components/ui/button";
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/components/ui/empty";
 import { Kbd } from "@/components/ui/kbd";
 import type { SupportedAsset } from "@/lib/config/evidence.generated";
 import { formatCopy, UI_STRINGS } from "@/lib/copy/deck";
@@ -27,12 +35,32 @@ export interface CardSelectorProps {
  * card offers the soft-ring hover affordance and the pinned
  * `fade-in-blur` entrance. Choosing a card selects the asset — which
  * resets the previous asset's receipt continuity — and advances to the
- * analyzing route.
+ * analyzing route. A catalogue that admits nothing renders the designed
+ * zero-admission empty state (SPEC-UIUX §14): deck-resident copy on the
+ * Empty pattern — honest and fail-closed, no skeleton pretending a card
+ * is coming, no fabricated card.
  */
 export function CardSelector({ assets, labelId }: CardSelectorProps) {
   const selectedAsset = useShellStore((state) => state.selectedAsset);
   const selectAsset = useShellStore((state) => state.selectAsset);
   const router = useRouter();
+
+  if (assets.length === 0) {
+    return (
+      <Empty
+        data-slot="catalogue-empty"
+        className="h-full rounded-2xl border border-border-subtle bg-card motion-safe:animate-fade-in-blur"
+      >
+        <EmptyHeader>
+          <EmptyMedia variant="icon">
+            <Inbox aria-hidden />
+          </EmptyMedia>
+          <EmptyTitle>{UI_STRINGS.catalogueEmpty.title}</EmptyTitle>
+          <EmptyDescription>{UI_STRINGS.catalogueEmpty.description}</EmptyDescription>
+        </EmptyHeader>
+      </Empty>
+    );
+  }
 
   return (
     <div role="group" aria-labelledby={labelId} className="grid gap-4 sm:grid-cols-2">

@@ -225,8 +225,11 @@ function ReceiptHero({
             {formatFieldValue(premium.totalCashOutlay)}
             {/* The count layer masks the value beneath with the hero
                 card's own surface color (--card resolves to --bg-muted)
-                until the count hands over. */}
-            {countText !== null ? (
+                until the count hands over. Gated on the playing flag in
+                the render itself: a skip (Task 47 review) clears the mask
+                in the same committed frame instead of one effect tick
+                later. */}
+            {entrancePlaying && countText !== null ? (
               <span
                 aria-hidden
                 data-slot="choreography-count"
