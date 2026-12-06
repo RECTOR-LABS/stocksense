@@ -1,0 +1,31 @@
+{
+  "run": "e2e-funded-taker",
+  "ranAt": {
+    "nowUtc": "2026-12-06T00:03:07.871Z",
+    "nowEt": "2026-12-05T19:03:07-05:00"
+  },
+  "takerSource": "FUNDED_TAKER_PUBLIC_ADDRESS",
+  "takerDisclosure": "public-smoke-constant",
+  "takerPublicAddress": "1nc1nerator11111111111111111111111111111111",
+  "receipt": {
+    "startedAtUtc": "2026-12-06T00:03:07.437Z",
+    "durationMs": 216,
+    "httpStatus": 200,
+    "outcome": "blocked",
+    "blockedReason": "UNSUPPORTED_ASSET",
+    "preflight": null
+  },
+  "preview": {
+    "outcome": "not-attempted",
+    "httpStatus": 0,
+    "expectedUnderNoFundsRuling": false,
+    "deferredToGateD": false
+  },
+  "nvdaonBranch": {
+    "httpStatus": 200,
+    "outcome": "failed",
+    "blockedReason": "UNSUPPORTED_ASSET",
+    "alternatives": []
+  },
+  "verdict": "fail"
+}

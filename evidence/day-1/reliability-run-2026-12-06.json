@@ -1,0 +1,102 @@
+{
+  "run": "reliability",
+  "ranAt": {
+    "nowUtc": "2026-12-06T00:03:07.871Z",
+    "nowEt": "2026-12-05T19:03:07-05:00"
+  },
+  "target": {
+    "asset": "NVDA",
+    "amountUsd": 100,
+    "side": "buy",
+    "taker": "none (comparison runs)"
+  },
+  "spacingMs": 15000,
+  "runs": [
+    {
+      "index": 1,
+      "startedAtUtc": "2026-12-06T00:00:50.193Z",
+      "durationMs": 249,
+      "httpStatus": 200,
+      "outcome": "blocked",
+      "blockedReason": "UNSUPPORTED_ASSET"
+    },
+    {
+      "index": 2,
+      "startedAtUtc": "2026-12-06T00:01:05.444Z",
+      "durationMs": 225,
+      "httpStatus": 200,
+      "outcome": "blocked",
+      "blockedReason": "UNSUPPORTED_ASSET"
+    },
+    {
+      "index": 3,
+      "startedAtUtc": "2026-12-06T00:01:20.670Z",
+      "durationMs": 223,
+      "httpStatus": 200,
+      "outcome": "blocked",
+      "blockedReason": "UNSUPPORTED_ASSET"
+    },
+    {
+      "index": 4,
+      "startedAtUtc": "2026-12-06T00:01:35.895Z",
+      "durationMs": 219,
+      "httpStatus": 200,
+      "outcome": "blocked",
+      "blockedReason": "UNSUPPORTED_ASSET"
+    },
+    {
+      "index": 5,
+      "startedAtUtc": "2026-12-06T00:01:51.115Z",
+      "durationMs": 217,
+      "httpStatus": 200,
+      "outcome": "blocked",
+      "blockedReason": "UNSUPPORTED_ASSET"
+    },
+    {
+      "index": 6,
+      "startedAtUtc": "2026-12-06T00:02:06.333Z",
+      "durationMs": 219,
+      "httpStatus": 200,
+      "outcome": "blocked",
+      "blockedReason": "UNSUPPORTED_ASSET"
+    },
+    {
+      "index": 7,
+      "startedAtUtc": "2026-12-06T00:02:21.553Z",
+      "durationMs": 224,
+      "httpStatus": 200,
+      "outcome": "blocked",
+      "blockedReason": "UNSUPPORTED_ASSET"
+    },
+    {
+      "index": 8,
+      "startedAtUtc": "2026-12-06T00:02:36.778Z",
+      "durationMs": 220,
+      "httpStatus": 200,
+      "outcome": "blocked",
+      "blockedReason": "UNSUPPORTED_ASSET"
+    },
+    {
+      "index": 9,
+      "startedAtUtc": "2026-12-06T00:02:51.999Z",
+      "durationMs": 218,
+      "httpStatus": 200,
+      "outcome": "blocked",
+      "blockedReason": "UNSUPPORTED_ASSET"
+    },
+    {
+      "index": 10,
+      "startedAtUtc": "2026-12-06T00:03:07.219Z",
+      "durationMs": 218,
+      "httpStatus": 200,
+      "outcome": "blocked",
+      "blockedReason": "UNSUPPORTED_ASSET"
+    }
+  ],
+  "summary": {
+    "ok": 0,
+    "blocked": 10,
+    "errors": 0,
+    "verdict": "fail"
+  }
+}
