@@ -58,7 +58,7 @@ export function DetailSurface({ trigger, title, children }: DetailSurfaceProps) 
     <div data-detail-surface="dialog" className="contents">
       <Dialog>
         <DialogTrigger asChild>{trigger}</DialogTrigger>
-        <DialogContent aria-describedby={undefined}>
+        <DialogContent aria-describedby={undefined} className="rounded-2xl">
           <DialogTitle>{title}</DialogTitle>
           {children}
         </DialogContent>
@@ -69,7 +69,7 @@ export function DetailSurface({ trigger, title, children }: DetailSurfaceProps) 
       <Drawer>
         <DrawerTrigger asChild>{trigger}</DrawerTrigger>
         <DrawerContent>
-          <div className="mx-auto w-full max-w-xl px-4 pb-8">
+          <div className="mx-auto flex w-full max-w-xl flex-col gap-2 px-4 pb-8">
             <DrawerTitle className="text-base font-semibold text-content-emphasis">
               {title}
             </DrawerTitle>

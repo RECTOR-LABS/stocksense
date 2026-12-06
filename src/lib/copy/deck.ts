@@ -96,6 +96,7 @@ export const UI_STRINGS = {
   rerunAnalysis: "Re-run analysis",
   openIssuerApp: "Open issuer app",
   learnMore: "Learn more",
+  backToFlow: "Back to flow",
 
   /** Fixed statements and notices (SPEC-UIUX §5.5/§5.3). */
   nothingSignedOrSent: "Nothing has been signed or sent.",
@@ -184,6 +185,15 @@ export const UI_STRINGS = {
       quoteAgeMs: "quote age (ms)",
       lastGoodUpdate: "last good update",
     },
+  },
+
+  /** Issuer terms surface (SPEC-FE §2 route 7; SPEC-UIUX §3 terms row). */
+  terms: {
+    heading: "Issuer terms",
+    xstocksRestrictions: "xStocks availability restrictions",
+    ondoEligibility: "Ondo eligibility docs",
+    docUnavailable: "This document is not in the verified evidence yet.",
+    observedAtLabel: "Terms observed (UTC)",
   },
 
   /** Compare screen (SPEC-FE §2 route 2 field names; SPEC-UIUX §3.2/§14). */

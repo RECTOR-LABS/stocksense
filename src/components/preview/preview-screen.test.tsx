@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { axe } from "jest-axe";
 import {
@@ -114,10 +114,31 @@ function stubFetchFailing(): FetchSpy {
   return spy;
 }
 
+/** The DetailSurface viewport seam (app-shell's stub shape). */
+function stubMatchMedia(matches: Record<string, boolean> = {}) {
+  vi.stubGlobal(
+    "matchMedia",
+    (query: string) =>
+      ({
+        matches: matches[query] ?? false,
+        media: query,
+        onchange: null,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        addListener: () => {},
+        removeListener: () => {},
+        dispatchEvent: () => false,
+      }) as MediaQueryList,
+  );
+}
+
+const DESKTOP_QUERY = "(min-width: 48rem)";
+
 beforeEach(() => {
   navState.push.mockClear();
   sessionStorage.clear();
   vi.unstubAllGlobals();
+  stubMatchMedia({ [DESKTOP_QUERY]: true });
   useShellStore.setState({
     stage: "preview",
     selectedAsset: "NVDA",
@@ -236,10 +257,21 @@ it("renders a blocked preview as a full-stage block: balances shown, Start over 
     name: UI_STRINGS.startOver,
   });
   expect(startOver).toBeTruthy();
-  const terms = within(actions as HTMLElement).getByRole("link", {
+  // The terms action opens the issuer terms surface in place; the
+  // manifest's link-outs live inside it.
+  const terms = within(actions as HTMLElement).getByRole("button", {
     name: UI_STRINGS.reviewIssuerTerms,
   });
-  expect(terms).toHaveAttribute("href", FIXTURE_OK_NVDA.variant.issuerDocsUrl);
+  await user.click(terms);
+  expect(screen.getByRole("dialog", { name: UI_STRINGS.terms.heading })).toBeTruthy();
+  expect(
+    screen.getByRole("link", { name: UI_STRINGS.terms.xstocksRestrictions }),
+  ).toHaveAttribute("href", "https://xstocks.fi/documents/xstocks-terms-of-service.pdf");
+  expect(
+    screen.getByRole("link", { name: UI_STRINGS.terms.ondoEligibility }),
+  ).toHaveAttribute("href", "https://docs.ondo.finance/ondo-stocks/overview");
+  await user.click(screen.getByRole("button", { name: UI_STRINGS.backToFlow }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 
   // The flow returned to the last completed phase — no fake completion.
   const bar = screen.getByRole("progressbar", {
@@ -259,7 +291,7 @@ it("renders a stored blocked receipt as the full stage with Start over and no fa
     within(actions as HTMLElement).getByRole("button", { name: UI_STRINGS.startOver }),
   ).toBeTruthy();
   expect(
-    within(actions as HTMLElement).queryByRole("link", { name: UI_STRINGS.reviewIssuerTerms }),
+    within(actions as HTMLElement).queryByRole("button", { name: UI_STRINGS.reviewIssuerTerms }),
   ).toBeNull();
   expect(container.textContent).not.toContain(UI_STRINGS.nothingSignedOrSent);
 });

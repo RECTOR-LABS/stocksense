@@ -8,6 +8,7 @@ import { cn } from "cn";
 
 import { BlockedReceiptView } from "@/components/blocked/blocked-receipt-view";
 import { PreviewView } from "@/components/preview/preview-view";
+import { TermsDialog } from "@/components/terms/terms-dialog";
 import { StageSection } from "@/components/shell/stage-section";
 import { Button } from "@/components/ui/button";
 import {
@@ -297,15 +298,16 @@ function IntegrityPanel({ receipt }: { receipt: Receipt }) {
 
 /**
  * The blocked stage's fixed action pair (SPEC-UIUX §13): "Start over"
- * primary, "Review issuer terms" secondary. The issuer link needs the
- * stored receipt's docs URL — a stored blocked receipt has no variant, so
- * only Start over renders there (never a fabricated URL).
+ * primary, "Review issuer terms" secondary. The terms surface needs the
+ * stored receipt's variant symbol — a stored blocked receipt has no
+ * variant, so only Start over renders there (never a fabricated
+ * surface).
  */
 function BlockedActions({
-  issuerDocsUrl,
+  symbol,
   onStartOver,
 }: {
-  issuerDocsUrl: string | null;
+  symbol: string | null;
   onStartOver: () => void;
 }) {
   return (
@@ -317,18 +319,7 @@ function BlockedActions({
       >
         {UI_STRINGS.startOver}
       </Button>
-      {issuerDocsUrl === null ? null : (
-        <Button type="button" variant="outline" asChild>
-          <a
-            href={issuerDocsUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 active:opacity-70"
-          >
-            {UI_STRINGS.reviewIssuerTerms}
-          </a>
-        </Button>
-      )}
+      {symbol === null ? null : <TermsDialog symbol={symbol} />}
     </div>
   );
 }
@@ -405,7 +396,7 @@ export function PreviewScreen() {
           ) : (
             <div className="flex h-full flex-col gap-4">
               <BlockedReceiptView receipt={storedBlocked} ctx={{ ticker: selectedAsset }} />
-              <BlockedActions issuerDocsUrl={null} onStartOver={() => router.push(ENTRY_ROUTE)} />
+              <BlockedActions symbol={null} onStartOver={() => router.push(ENTRY_ROUTE)} />
             </div>
           )
         ) : (
@@ -434,7 +425,7 @@ export function PreviewScreen() {
                 </section>
                 {previewIsBlocked ? (
                   <BlockedActions
-                    issuerDocsUrl={ok.variant.issuerDocsUrl}
+                    symbol={ok.variant.underlying.symbol}
                     onStartOver={() => router.push(ENTRY_ROUTE)}
                   />
                 ) : null}

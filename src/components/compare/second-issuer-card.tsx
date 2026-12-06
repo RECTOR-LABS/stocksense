@@ -1,6 +1,7 @@
 "use client";
 
 import { DataSourceBadge } from "@/components/providers/data-source-badge";
+import { TermsDialog } from "@/components/terms/terms-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DetailSurface } from "@/components/ui/detail-surface";
@@ -26,7 +27,14 @@ export interface SecondIssuerIdentity {
  * no price, no preview affordance; the issuer-app link is the only
  * forward action.
  */
-export function SecondIssuerCard({ identity }: { identity: SecondIssuerIdentity }) {
+export function SecondIssuerCard({
+  identity,
+  symbol,
+}: {
+  identity: SecondIssuerIdentity;
+  /** The selected catalogue symbol — the evidence-manifest lookup key. */
+  symbol: string;
+}) {
   return (
     <div
       data-slot="issuer-card"
@@ -58,11 +66,7 @@ export function SecondIssuerCard({ identity }: { identity: SecondIssuerIdentity 
             {UI_STRINGS.openIssuerApp}
           </a>
         </Button>
-        <Button asChild variant="outline">
-          <a href={identity.docsUrl} target="_blank" rel="noopener noreferrer">
-            {UI_STRINGS.reviewIssuerTerms}
-          </a>
-        </Button>
+        <TermsDialog symbol={symbol} />
         <DetailSurface
           trigger={
             <Button type="button" variant="outline">

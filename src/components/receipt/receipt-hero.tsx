@@ -12,6 +12,7 @@ import {
   isResolvableSourceRef,
 } from "@/components/numeric/numeric-field";
 import { ProvenancePanel } from "@/components/receipt/provenance-table";
+import { TermsDialog } from "@/components/terms/terms-dialog";
 import { SessionPill } from "@/components/session/session-pill";
 import { StageSection } from "@/components/shell/stage-section";
 import { Button } from "@/components/ui/button";
@@ -162,16 +163,7 @@ function ReceiptHero({
         >
           {UI_STRINGS.previewUnsignedTransaction}
         </Button>
-        <Button type="button" variant="outline" asChild>
-          <a
-            href={receipt.variant.issuerDocsUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 active:opacity-70"
-          >
-            {UI_STRINGS.reviewIssuerTerms}
-          </a>
-        </Button>
+        <TermsDialog symbol={receipt.variant.underlying.symbol} />
         <Button
           type="button"
           variant="outline"

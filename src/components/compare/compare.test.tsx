@@ -349,14 +349,20 @@ it("renders a meaningful no-receipt state with the one-call Refresh retry", asyn
 it("authors the detail view once as a Dialog on desktop for both cards", () => {
   const { container } = renderOkNvda();
 
+  // Two DetailSurfaces per card — pool detail and issuer terms
+  // (Task 42) — across both cards.
   const surfaces = container.querySelectorAll('[data-detail-surface="dialog"]');
-  expect(surfaces).toHaveLength(2);
+  expect(surfaces).toHaveLength(4);
   expect(container.querySelectorAll('[data-detail-surface="drawer"]')).toHaveLength(0);
   // Authored once: the same deck-labeled trigger renders on both cards.
   const triggers = [...container.querySelectorAll('[data-detail-surface="dialog"]')]
     .map((surface) => surface.querySelector("button"))
     .filter((button) => button?.textContent === UI_STRINGS.compare.detail);
   expect(triggers).toHaveLength(2);
+  const termsTriggers = [...container.querySelectorAll('[data-detail-surface="dialog"]')]
+    .map((surface) => surface.querySelector("button"))
+    .filter((button) => button?.textContent === UI_STRINGS.reviewIssuerTerms);
+  expect(termsTriggers).toHaveLength(2);
 });
 
 it("authors the detail view once as a vaul drawer on mobile for both cards", () => {
@@ -364,7 +370,7 @@ it("authors the detail view once as a vaul drawer on mobile for both cards", () 
   const { container } = renderOkNvda();
 
   const surfaces = container.querySelectorAll('[data-detail-surface="drawer"]');
-  expect(surfaces).toHaveLength(2);
+  expect(surfaces).toHaveLength(4);
   expect(container.querySelectorAll('[data-detail-surface="dialog"]')).toHaveLength(0);
   const triggers = [...container.querySelectorAll('[data-detail-surface="drawer"]')]
     .map((surface) => surface.querySelector("button"))

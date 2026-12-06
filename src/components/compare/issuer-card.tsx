@@ -4,6 +4,7 @@ import { Check, Copy } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 
 import { DataSourceBadge } from "@/components/providers/data-source-badge";
+import { TermsDialog } from "@/components/terms/terms-dialog";
 import { NumericField } from "@/components/numeric/numeric-field";
 import {
   Accordion,
@@ -102,9 +103,9 @@ export interface IssuerCardProps {
  * with the copy control, raw symbol plus displayed share-equivalent units,
  * tokenized-market price/liquidity context with attribution badges, last
  * trade, multiplier treatment, redemption route, transfer/delegate
- * restrictions, the issuer-doc link, and the neutral "Compare quote"
- * action — never a best-issuer ranking. Pool route evidence collapses
- * behind the detail drawer.
+ * restrictions, the issuer terms surface (Task 42), and the neutral
+ * "Compare quote" action — never a best-issuer ranking. Pool route
+ * evidence collapses behind the detail drawer.
  */
 export function IssuerCard({ receipt, onCompareQuote }: IssuerCardProps) {
   const fields = UI_STRINGS.compare;
@@ -231,15 +232,7 @@ export function IssuerCard({ receipt, onCompareQuote }: IssuerCardProps) {
         >
           {UI_STRINGS.compareQuote}
         </Button>
-        <Button
-          asChild
-          variant="outline"
-          className="focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 active:opacity-70"
-        >
-          <a href={variant.issuerDocsUrl} target="_blank" rel="noopener noreferrer">
-            {UI_STRINGS.reviewIssuerTerms}
-          </a>
-        </Button>
+        <TermsDialog symbol={receipt.variant.underlying.symbol} />
         <DetailSurface
           trigger={
             <Button

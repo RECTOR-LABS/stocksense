@@ -161,7 +161,7 @@ export function CompareScreen({ assets, secondIssuers = {} }: CompareScreenProps
             <VerifiedAlternatives assets={assets} onSelect={selectAsset} />
           ) : null
         ) : second ? (
-          <SecondIssuerCard identity={second} />
+          <SecondIssuerCard identity={second} symbol={selectedAsset} />
         ) : (
           <p className="max-w-prose text-sm leading-relaxed text-content-subtle">
             {formatCopy(UI_STRINGS.singleIssuer, { ticker: selectedAsset })}

@@ -69,6 +69,7 @@ beforeEach(() => {
   toastState.promise.mockClear();
   sessionStorage.clear();
   vi.unstubAllGlobals();
+  stubMatchMedia({ [DESKTOP_QUERY]: true });
   resetReceiptFlowForTest();
   useShellStore.setState({
     stage: "receipt",
@@ -197,13 +198,14 @@ it("shows the integrity section collapsed with asOf and expiresAt visible outsid
   expect(screen.getByText(UI_STRINGS.receipt.routerSetHashLabel)).toBeTruthy();
 });
 
-it("renders the three action buttons with equal prominence and exact labels", () => {
+it("renders the three action buttons with equal prominence and exact labels", async () => {
   const { container } = renderOkNvda();
+  const user = userEvent.setup();
 
   const preview = screen.getByRole("button", {
     name: UI_STRINGS.previewUnsignedTransaction,
   });
-  const terms = screen.getByRole("link", { name: UI_STRINGS.reviewIssuerTerms });
+  const terms = screen.getByRole("button", { name: UI_STRINGS.reviewIssuerTerms });
   const doNothing = screen.getByRole("button", { name: UI_STRINGS.doNothing });
 
   // Equal weight: the same size classes on all three.
@@ -216,9 +218,16 @@ it("renders the three action buttons with equal prominence and exact labels", ()
   expect(primaries).toHaveLength(1);
   expect(primaries[0]).toContainElement(preview);
 
-  // The terms link opens the issuer docs; the other two navigate.
-  expect(terms).toHaveAttribute("href", FIXTURE_OK_NVDA.variant.issuerDocsUrl);
-  expect(terms).toHaveAttribute("target", "_blank");
+  // The terms button opens the issuer terms surface in place — the
+  // evidence-manifest link-outs live inside it, never a bare doc jump.
+  await user.click(terms);
+  expect(screen.getByRole("dialog", { name: UI_STRINGS.terms.heading })).toBeTruthy();
+  expect(
+    screen.getByRole("link", { name: UI_STRINGS.terms.xstocksRestrictions }),
+  ).toHaveAttribute("href", "https://xstocks.fi/documents/xstocks-terms-of-service.pdf");
+  expect(
+    screen.getByRole("link", { name: UI_STRINGS.terms.ondoEligibility }),
+  ).toHaveAttribute("href", "https://docs.ondo.finance/ondo-stocks/overview");
 });
 
 it("navigates: Preview unsigned transaction to /preview, Do nothing back to /", async () => {
