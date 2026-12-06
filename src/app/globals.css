@@ -5,6 +5,13 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/* The composition container (SPEC-FE §1.4): the single persistent
+   shell width — 72rem, centered. */
+@utility max-w-wrapper {
+  max-width: 72rem;
+  margin-inline: auto;
+}
+
 @theme inline {
   /* Semantic axis as utilities: bg-bg-default, text-content-muted,
      border-border-muted, bg-success-emphasis, text-brand-strong, … */
@@ -163,6 +170,7 @@ body {
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  overflow-x: clip;
 }
 
 ::selection {
@@ -172,6 +180,7 @@ body {
 
 html {
   scrollbar-color: var(--border-emphasis) var(--bg-default);
+  overflow-x: clip;
 }
 
 @media (prefers-reduced-motion: reduce) {

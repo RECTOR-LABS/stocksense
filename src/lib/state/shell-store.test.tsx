@@ -1,0 +1,204 @@
+import { act, renderHook, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { FIXTURE_OK_NVDA } from "@/lib/contracts/fixtures";
+import { SHELL_STORAGE_KEY, useShellStore } from "@/lib/state/shell-store";
+import { receiptRequestUrl, useReceipt } from "@/lib/state/use-receipt";
+
+const BLOCKED_FIXTURE = {
+  status: "blocked",
+  reason: "UNSUPPORTED_ASSET",
+  explanation: "SPY has no verified catalogue entry.",
+  safeNextAction: "Choose a verified asset.",
+  detail: {},
+  asOf: "2026-12-06T00:00:00.000Z",
+} as const;
+
+function stubFetch(status: number, body: unknown) {
+  const spy = vi.fn<
+    (url: RequestInfo | URL, init?: RequestInit) => Promise<Response>
+  >(async () =>
+    new Response(JSON.stringify(body), {
+      status,
+      headers: { "content-type": "application/json" },
+    }),
+  );
+  vi.stubGlobal("fetch", spy);
+  return spy;
+}
+
+beforeEach(() => {
+  sessionStorage.clear();
+  vi.unstubAllGlobals();
+  useShellStore.setState({
+    stage: "selecting_asset",
+    selectedAsset: "NVDA",
+    amountUsd: 100,
+    receiptId: undefined,
+    expiresAt: undefined,
+    receipt: undefined,
+  });
+});
+
+describe("useShellStore", () => {
+  it("starts the judge path untouched", () => {
+    const state = useShellStore.getState();
+    expect(state.stage).toBe("selecting_asset");
+    expect(state.selectedAsset).toBe("NVDA");
+    expect(state.amountUsd).toBe(100);
+    expect(state.receiptId).toBeUndefined();
+    expect(state.expiresAt).toBeUndefined();
+    expect(state.receipt).toBeUndefined();
+  });
+
+  it("selectAsset switches the symbol and never keeps the previous asset's receipt", () => {
+    act(() =>
+      useShellStore.setState({
+        receiptId: FIXTURE_OK_NVDA.receiptId,
+        expiresAt: FIXTURE_OK_NVDA.expiresAt,
+        receipt: FIXTURE_OK_NVDA,
+      }),
+    );
+
+    act(() => useShellStore.getState().selectAsset("TSLA"));
+
+    const state = useShellStore.getState();
+    expect(state.selectedAsset).toBe("TSLA");
+    expect(state.receiptId).toBeUndefined();
+    expect(state.expiresAt).toBeUndefined();
+    expect(state.receipt).toBeUndefined();
+  });
+
+  it("setAmountUsd stores the committed amount", () => {
+    act(() => useShellStore.getState().setAmountUsd(250));
+    expect(useShellStore.getState().amountUsd).toBe(250);
+  });
+
+  it("setReceipt carries receiptId/expiresAt from an ok receipt", () => {
+    act(() => useShellStore.getState().setReceipt(FIXTURE_OK_NVDA));
+    const state = useShellStore.getState();
+    expect(state.receipt).toEqual(FIXTURE_OK_NVDA);
+    expect(state.receiptId).toBe(FIXTURE_OK_NVDA.receiptId);
+    expect(state.expiresAt).toBe(FIXTURE_OK_NVDA.expiresAt);
+  });
+
+  it("setReceipt clears receiptId/expiresAt for a blocked receipt — a block has neither", () => {
+    act(() => useShellStore.getState().setReceipt(FIXTURE_OK_NVDA));
+
+    act(() => useShellStore.getState().setReceipt(BLOCKED_FIXTURE));
+
+    const state = useShellStore.getState();
+    expect(state.receipt).toEqual(BLOCKED_FIXTURE);
+    expect(state.receiptId).toBeUndefined();
+    expect(state.expiresAt).toBeUndefined();
+  });
+
+  it("rehydrates stage from sessionStorage", async () => {
+    sessionStorage.setItem(
+      SHELL_STORAGE_KEY,
+      JSON.stringify({
+        state: { stage: "preview", selectedAsset: "NVDA", amountUsd: 100 },
+        version: 0,
+      }),
+    );
+
+    await useShellStore.persist.rehydrate();
+
+    expect(useShellStore.getState().stage).toBe("preview");
+  });
+
+  it("persists stage writes through to sessionStorage", () => {
+    act(() => useShellStore.getState().setStage("analyzing"));
+
+    const persisted = JSON.parse(
+      sessionStorage.getItem(SHELL_STORAGE_KEY) ?? "{}",
+    ) as { state?: { stage?: string } };
+    expect(persisted.state?.stage).toBe("analyzing");
+  });
+});
+
+describe("receiptRequestUrl", () => {
+  it("builds the canonical one-fetch query", () => {
+    expect(receiptRequestUrl("NVDA", 100)).toBe(
+      "/api/receipt?asset=NVDA&amountUsd=100&side=buy",
+    );
+  });
+});
+
+describe("useReceipt", () => {
+  it("fetches exactly once per (asset, committed amount) flow", async () => {
+    const fetchSpy = stubFetch(200, FIXTURE_OK_NVDA);
+    act(() =>
+      useShellStore.setState({
+        stage: "analyzing",
+        selectedAsset: "NVDA",
+        amountUsd: 100,
+      }),
+    );
+
+    const { result, rerender } = renderHook(() => useReceipt());
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(fetchSpy.mock.calls[0]?.[0]).toBe(
+      "/api/receipt?asset=NVDA&amountUsd=100&side=buy",
+    );
+    expect(useShellStore.getState().receipt).toEqual(FIXTURE_OK_NVDA);
+
+    // Re-render with no committed change — no keystroke ever moves the
+    // store, so no fetch may fire either.
+    rerender();
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+
+    // A committed amount change starts the next flow: exactly one more fetch.
+    act(() => useShellStore.getState().setAmountUsd(250));
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    expect(fetchSpy.mock.calls[1]?.[0]).toBe(
+      "/api/receipt?asset=NVDA&amountUsd=250&side=buy",
+    );
+  });
+
+  it("screens read the stored receipt without refetching; Refresh fetches exactly once", async () => {
+    const fetchSpy = stubFetch(200, FIXTURE_OK_NVDA);
+    act(() => useShellStore.setState({ stage: "analyzing" }));
+
+    const { result } = renderHook(() => useReceipt());
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+
+    // Route move within the same flow (e.g. /compare → /receipt).
+    act(() => useShellStore.getState().setStage("receipt"));
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+
+    act(() => result.current.refresh());
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    // The refreshed flow stays fetched: returning to analyzing refetches nothing.
+    act(() => useShellStore.getState().setStage("analyzing"));
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it("stores a 200 BlockedReceipt as the flow result and clears receipt continuity", async () => {
+    const fetchSpy = stubFetch(200, BLOCKED_FIXTURE);
+    act(() => useShellStore.setState({ stage: "analyzing" }));
+
+    const { result } = renderHook(() => useReceipt());
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(useShellStore.getState().receipt).toEqual(BLOCKED_FIXTURE);
+    expect(useShellStore.getState().receiptId).toBeUndefined();
+  });
+
+  it("renders the transport-error state on a 5xx and never stores a partial receipt", async () => {
+    const fetchSpy = stubFetch(500, { error: "boom" });
+    act(() => useShellStore.setState({ stage: "analyzing" }));
+
+    const { result } = renderHook(() => useReceipt());
+    await waitFor(() => expect(result.current.status).toBe("error"));
+
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(useShellStore.getState().receipt).toBeUndefined();
+  });
+});
