@@ -120,32 +120,19 @@ async function captureCompare(page: Page): Promise<void> {
 }
 
 /**
- * Capture-only vertical reclaim (T53 fix round): tightens the shell's
- * page padding, composition gaps and footer padding for this document so
- * the §5.3 notice sits fully in-frame at 1280×800. Applied as JS CSSOM
- * writes (`el.style.setProperty`) AFTER the panel render proves
- * hydration has replaced the server tree — earlier writes (injected
- * `<style>` elements included) are lost to that re-render. No app
- * surface changes — the shipped components and copy render untouched;
- * the styles die with the navigation.
+ * The /preview composition exceeds the 800px viewport (the preflight
+ * panel plus the integrity panel plus the §5.3 footer notice measure
+ * above it), so shot ② is framed by a measured scroll: the footer's
+ * overhang is scrolled exactly into the viewport and the result is
+ * hard-asserted before the shot. Capture-only — the page state dies with
+ * the navigation.
  */
-function reclaimVerticalChrome(): void {
-  const container = document.querySelector<HTMLElement>(
-    'body > div:has(> main[data-slot="composition"])',
+function footerOverhang(page: Page): Promise<number> {
+  return page.evaluate(
+    () =>
+      document.querySelector('[data-slot="footer-notice"]')!.getBoundingClientRect()
+        .bottom - window.innerHeight,
   );
-  const composition = document.querySelector<HTMLElement>('main[data-slot="composition"]');
-  const notice = document.querySelector<HTMLElement>('footer[data-slot="footer-notice"]');
-  // Tailwind v4 compiles py-* to the logical padding-block, so the
-  // override sets the logical and the physical longhands — an inline
-  // physical value alone never meets the utility's declaration slot.
-  container?.style.setProperty("padding-block", "8px", "important");
-  container?.style.setProperty("padding-top", "8px", "important");
-  container?.style.setProperty("padding-bottom", "8px", "important");
-  composition?.style.setProperty("gap", "8px", "important");
-  notice?.style.setProperty("padding-block-start", "12px", "important");
-  notice?.style.setProperty("padding-block-end", "8px", "important");
-  notice?.style.setProperty("padding-top", "12px", "important");
-  notice?.style.setProperty("padding-bottom", "8px", "important");
 }
 
 /**
@@ -227,46 +214,22 @@ async function capturePreflight(page: Page): Promise<void> {
     .locator('[data-slot="preflight-panel"] [data-slot="inline-banner"]')
     .waitFor({ state: "visible" });
 
-  // The reclaim runs only after the panel renders: the waits above prove
-  // hydration has replaced the server tree, so the CSSOM writes stick
-  // (applied pre-hydration they are lost to the re-render). The settle
-  // poll reads the applied value back with a bounded wait — the write
-  // lands on the live tree, never assumed.
-  await page.evaluate(reclaimVerticalChrome);
-  await page
-    .waitForFunction(
-      () =>
-        getComputedStyle(
-          document.querySelector('body > div:has(> main[data-slot="composition"])')!,
-        ).paddingTop === "8px",
-      { timeout: 2_000 },
-    )
-    .catch(() => {
-      // The reclaim never read applied (render timing); the scroll nudge
-      // below is the deterministic fallback.
-    });
-
   // The §5.3 notice must sit fully in-frame, measured and asserted —
-  // never assumed. The reclaim above normally lands it; a scroll nudge
-  // covers the remainder.
-  const footerBottom = (): Promise<number> =>
-    page.evaluate(
-      () =>
-        document.querySelector('[data-slot="footer-notice"]')!.getBoundingClientRect()
-          .bottom,
-    );
+  // never assumed. The composition measures above the viewport, so the
+  // capture scrolls the exact overhang (bottom-aligned framing; the
+  // verified mechanism this harness ships with).
   const viewportHeight = page.viewportSize()?.height ?? 0;
-  let bottom = await footerBottom();
-  if (bottom > viewportHeight) {
+  const overhang = await footerOverhang(page);
+  if (overhang > 0) {
     await page.evaluate(
       (pixels) => window.scrollBy(0, Math.ceil(pixels)),
-      bottom - viewportHeight,
+      overhang,
     );
-    bottom = await footerBottom();
   }
+  const bottom = await footerOverhang(page);
   assert(
-    bottom <= viewportHeight,
-    `the footer notice is cropped (${bottom} > ${viewportHeight})`,
+    bottom <= 0,
+    `the footer notice is cropped (${bottom + viewportHeight} > ${viewportHeight})`,
   );
 
   await labelFixtureEvidence(page);
