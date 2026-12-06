@@ -3,7 +3,11 @@ import { StrictMode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { FIXTURE_OK_NVDA } from "@/lib/contracts/fixtures";
-import { SHELL_STORAGE_KEY, useShellStore } from "@/lib/state/shell-store";
+import {
+  SHELL_STORAGE_KEY,
+  stageForRoute,
+  useShellStore,
+} from "@/lib/state/shell-store";
 import {
   receiptRequestUrl,
   resetReceiptFlowForTest,
@@ -144,6 +148,23 @@ describe("useShellStore", () => {
       sessionStorage.getItem(SHELL_STORAGE_KEY) ?? "{}",
     ) as { state?: { stage?: string } };
     expect(persisted.state?.stage).toBe("analyzing");
+  });
+});
+
+describe("stageForRoute", () => {
+  it("maps the route inventory to stages (SPEC-FE §1.4)", () => {
+    expect(stageForRoute("/")).toBe("selecting_asset");
+    expect(stageForRoute("/compare")).toBe("analyzing");
+    expect(stageForRoute("/amount")).toBe("analyzing");
+    expect(stageForRoute("/risks")).toBe("analyzing");
+    expect(stageForRoute("/receipt")).toBe("receipt");
+    expect(stageForRoute("/preview")).toBe("preview");
+  });
+
+  it("leaves unknown paths and the router-less case unchanged", () => {
+    expect(stageForRoute("/terms")).toBeNull();
+    expect(stageForRoute("/nowhere")).toBeNull();
+    expect(stageForRoute(null)).toBeNull();
   });
 });
 

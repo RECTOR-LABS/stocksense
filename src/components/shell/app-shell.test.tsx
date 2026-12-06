@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { axe } from "jest-axe";
+import { useEffect } from "react";
 import { beforeEach, expect, it, vi } from "vitest";
 
 import { AppShell } from "@/components/shell/app-shell";
@@ -8,7 +9,9 @@ import { FooterNotice } from "@/components/chrome/footer-notice";
 import { StageSection } from "@/components/shell/stage-section";
 import { GRID_CONFIG } from "@/lib/state/grid-config";
 import {
+  SHELL_STORAGE_KEY,
   STAGE_ROUTES,
+  closeShellPersistWriteGuardForTest,
   useShellStore,
   type Stage,
 } from "@/lib/state/shell-store";
@@ -54,10 +57,14 @@ vi.mock("motion/react", async () => {
   };
 });
 
-const navState = vi.hoisted(() => ({ push: vi.fn() }));
+const navState = vi.hoisted(() => ({
+  push: vi.fn(),
+  pathname: "/" as string | null,
+}));
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: navState.push }),
+  usePathname: () => navState.pathname,
 }));
 
 // cmdk measures its list with ResizeObserver, which jsdom lacks.
@@ -108,12 +115,49 @@ beforeEach(() => {
   vi.unstubAllGlobals();
   vi.stubGlobal("ResizeObserver", ResizeObserverStub);
   window.HTMLElement.prototype.scrollIntoView = () => {};
+  closeShellPersistWriteGuardForTest();
+  sessionStorage.clear();
   navState.push.mockClear();
+  navState.pathname = "/";
   motionState.spied.length = 0;
   motionState.lastProps = null;
   motionState.reduced = false;
   useShellStore.setState({ stage: "receipt" });
   stubMatchMedia({ "(min-width: 48rem)": true });
+});
+
+it("a mid-flow reload keeps the persisted session but never overrides the route stage", async () => {
+  sessionStorage.setItem(
+    SHELL_STORAGE_KEY,
+    JSON.stringify({
+      state: { stage: "receipt", selectedAsset: "TSLA", amountUsd: 250 },
+      version: 0,
+    }),
+  );
+
+  // Route rehydration (Task 33+): every page sets its stage on mount,
+  // in a child effect — which fires before AppShell's rehydrate effect.
+  // The persisted record must survive that write.
+  function PageStub() {
+    useEffect(() => {
+      useShellStore.getState().setStage("receipt");
+    }, []);
+    return <StageSection area="header">header</StageSection>;
+  }
+
+  render(
+    <AppShell>
+      <PageStub />
+    </AppShell>,
+  );
+
+  await waitFor(() =>
+    expect(useShellStore.getState().selectedAsset).toBe("TSLA"),
+  );
+  expect(useShellStore.getState().amountUsd).toBe(250);
+  // SPEC-FE §1.4: routes are the URL truth — the persisted stage never
+  // overrides the route the user reloaded (pathname "/" → selecting_asset).
+  expect(useShellStore.getState().stage).toBe("selecting_asset");
 });
 
 it.each(stageEntries())(
@@ -125,6 +169,9 @@ it.each(stageEntries())(
     // The composition table is pinned in the snapped branch; the motion
     // values are asserted separately below.
     motionState.reduced = true;
+    // The shell reconciles stage from the route; loading has no route,
+    // so its reconciliation is a no-op.
+    navState.pathname = stage === "loading" ? null : STAGE_ROUTES[stage];
 
     const names = areaNames(template.areas);
     const { container } = render(
@@ -186,6 +233,7 @@ it("invokes no layout animation under forced-colors", () => {
 
 it("morphs the composition through motion with the pinned grid values", () => {
   const template = GRID_CONFIG.receipt.desktop;
+  navState.pathname = STAGE_ROUTES.receipt;
   render(
     <AppShell>
       <StageSection area="header">header</StageSection>

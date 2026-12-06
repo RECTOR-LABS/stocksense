@@ -1,5 +1,9 @@
 import { create } from "zustand";
-import { createJSONStorage, persist } from "zustand/middleware";
+import {
+  createJSONStorage,
+  persist,
+  type StateStorage,
+} from "zustand/middleware";
 
 import type { BlockedReceipt } from "@/lib/contracts/blocked";
 import type { Receipt } from "@/lib/contracts/receipt";
@@ -20,6 +24,22 @@ export const STAGE_ROUTES = {
   preview: "/preview",
 } as const satisfies Record<Exclude<Stage, "loading">, `/${string}`>;
 
+/**
+ * Stage that owns a route (SPEC-FE §1.4): `/compare`, `/amount` and
+ * `/risks` share the `analyzing` composition. Unknown paths and the
+ * router-less case yield `null` — leave the stage unchanged.
+ */
+export function stageForRoute(pathname: string | null): Stage | null {
+  if (!pathname) return null;
+  if (pathname === "/") return "selecting_asset";
+  if (pathname === "/compare" || pathname === "/amount" || pathname === "/risks") {
+    return "analyzing";
+  }
+  if (pathname === "/receipt") return "receipt";
+  if (pathname === "/preview") return "preview";
+  return null;
+}
+
 export interface ShellState {
   stage: Stage;
   selectedAsset: string;
@@ -34,6 +54,32 @@ export interface ShellState {
 }
 
 export const SHELL_STORAGE_KEY = "stocksense-shell";
+
+/**
+ * Pre-hydration write guard. Children's mount effects (route
+ * rehydration, Task 33+) fire before AppShell's rehydrate effect, and
+ * persist writes the full state through to storage on every set — a
+ * pre-hydration write would clobber the persisted session record with
+ * defaults at the storage level, before rehydrate() can read it.
+ * Writes are dropped until rehydration completes; the in-memory state
+ * still updates, and rehydrate's merge restores the persisted
+ * baseline.
+ */
+const persistWriteGuard = { allowed: false };
+
+const guardedSessionStorage: StateStorage = {
+  getItem: (name) => sessionStorage.getItem(name),
+  setItem: (name, value) => {
+    if (!persistWriteGuard.allowed) return;
+    sessionStorage.setItem(name, value);
+  },
+  removeItem: (name) => sessionStorage.removeItem(name),
+};
+
+/** Test seam: re-closes the pre-hydration write guard. */
+export function closeShellPersistWriteGuardForTest(): void {
+  persistWriteGuard.allowed = false;
+}
 
 /**
  * The one small persisted client store (SPEC-FE §3): the shell state
@@ -68,12 +114,15 @@ export const useShellStore = create<ShellState>()(
     }),
     {
       name: SHELL_STORAGE_KEY,
-      storage: createJSONStorage(() => sessionStorage),
+      storage: createJSONStorage(() => guardedSessionStorage),
       // Rehydration runs after mount (AppShell), never at module
       // creation: a synchronous rehydrate would make the first client
       // render carry the persisted stage and mismatch the server HTML
       // on any mid-flow reload.
       skipHydration: true,
+      onRehydrateStorage: () => () => {
+        persistWriteGuard.allowed = true;
+      },
     },
   ),
 );

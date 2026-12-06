@@ -1,12 +1,13 @@
 "use client";
 
 import { motion, useReducedMotion } from "motion/react";
+import { usePathname } from "next/navigation";
 import { useEffect, useSyncExternalStore, type ReactNode } from "react";
 
 import { CommandMenu } from "@/components/chrome/command-menu";
 import { FooterNotice } from "@/components/chrome/footer-notice";
 import { GRID_CONFIG, type Viewport } from "@/lib/state/grid-config";
-import { useShellStore } from "@/lib/state/shell-store";
+import { stageForRoute, useShellStore } from "@/lib/state/shell-store";
 
 /** SPEC-FE §1.3 single easing: ease-out-expo, 150–400ms band. */
 const MORPH_EASE: [number, number, number, number] = [0.16, 1, 0.3, 1];
@@ -51,6 +52,8 @@ function useForcedColors(): boolean {
  */
 export function AppShell({ children }: { children: ReactNode }) {
   const stage = useShellStore((state) => state.stage);
+  const setStage = useShellStore((state) => state.setStage);
+  const pathname = usePathname();
   const viewport = useViewport();
   const forcedColors = useForcedColors();
   const reducedMotion = useReducedMotion();
@@ -62,6 +65,18 @@ export function AppShell({ children }: { children: ReactNode }) {
   useEffect(() => {
     void useShellStore.persist.rehydrate();
   }, []);
+
+  // SPEC-FE §1.4: routes are the URL truth — the store rehydrates
+  // stage from the route on load and on navigation. Declared after the
+  // rehydrate effect so a persisted stage never overwrites the route
+  // on a mid-flow reload; per-page mount sets are idempotent
+  // duplicates of this.
+  useEffect(() => {
+    const routeStage = stageForRoute(pathname);
+    if (routeStage && useShellStore.getState().stage !== routeStage) {
+      setStage(routeStage);
+    }
+  }, [pathname, setStage]);
 
   const animate = reducedMotion !== true && !forcedColors;
   const template = GRID_CONFIG[stage][viewport];
