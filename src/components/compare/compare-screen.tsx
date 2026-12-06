@@ -107,7 +107,6 @@ function VerifiedAlternatives({
  * `BlockedReceiptView` inline.
  */
 export function CompareScreen({ assets, secondIssuers = {} }: CompareScreenProps) {
-  
   const selectedAsset = useShellStore((state) => state.selectedAsset);
   const selectAsset = useShellStore((state) => state.selectAsset);
   const receipt = useShellStore((state) => state.receipt);

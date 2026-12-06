@@ -92,10 +92,31 @@ function stubFetch(status: number, body: unknown) {
   return spy;
 }
 
+/** The DetailSurface viewport seam (app-shell's stub shape). */
+function stubMatchMedia(matches: Record<string, boolean> = {}) {
+  vi.stubGlobal(
+    "matchMedia",
+    (query: string) =>
+      ({
+        matches: matches[query] ?? false,
+        media: query,
+        onchange: null,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        addListener: () => {},
+        removeListener: () => {},
+        dispatchEvent: () => false,
+      }) as MediaQueryList,
+  );
+}
+
+const DESKTOP_QUERY = "(min-width: 48rem)";
+
 beforeEach(() => {
   navState.push.mockClear();
   sessionStorage.clear();
   vi.unstubAllGlobals();
+  stubMatchMedia({ [DESKTOP_QUERY]: true });
   resetReceiptFlowForTest();
   useShellStore.setState({
     stage: "analyzing",
@@ -323,6 +344,47 @@ it("renders a meaningful no-receipt state with the one-call Refresh retry", asyn
     ).not.toBeNull(),
   );
   expect(fetchSpy).toHaveBeenCalledTimes(1);
+});
+
+it("authors the detail view once as a Dialog on desktop for both cards", () => {
+  const { container } = renderOkNvda();
+
+  const surfaces = container.querySelectorAll('[data-detail-surface="dialog"]');
+  expect(surfaces).toHaveLength(2);
+  expect(container.querySelectorAll('[data-detail-surface="drawer"]')).toHaveLength(0);
+  // Authored once: the same deck-labeled trigger renders on both cards.
+  const triggers = [...container.querySelectorAll('[data-detail-surface="dialog"]')]
+    .map((surface) => surface.querySelector("button"))
+    .filter((button) => button?.textContent === UI_STRINGS.compare.detail);
+  expect(triggers).toHaveLength(2);
+});
+
+it("authors the detail view once as a vaul drawer on mobile for both cards", () => {
+  stubMatchMedia({ [DESKTOP_QUERY]: false });
+  const { container } = renderOkNvda();
+
+  const surfaces = container.querySelectorAll('[data-detail-surface="drawer"]');
+  expect(surfaces).toHaveLength(2);
+  expect(container.querySelectorAll('[data-detail-surface="dialog"]')).toHaveLength(0);
+  const triggers = [...container.querySelectorAll('[data-detail-surface="drawer"]')]
+    .map((surface) => surface.querySelector("button"))
+    .filter((button) => button?.textContent === UI_STRINGS.compare.detail);
+  expect(triggers).toHaveLength(2);
+});
+
+it("renders the quote availability badge on the unavailable branch from the deck", () => {
+  const { container } = renderOkNvda();
+
+  const [, second] = issuerCards(container);
+  const badge = second!.querySelector('[data-slot="quote-availability-badge"]');
+  expect(badge).not.toBeNull();
+  expect(badge).toHaveTextContent(UI_STRINGS.compare.quoteUnavailable);
+  // The verified card never carries an availability badge — the Compare
+  // quote action expresses its availability.
+  const [verified] = issuerCards(container);
+  expect(
+    verified!.querySelector('[data-slot="quote-availability-badge"]'),
+  ).toBeNull();
 });
 
 it("advances to the amount screen from the neutral Compare quote action", async () => {

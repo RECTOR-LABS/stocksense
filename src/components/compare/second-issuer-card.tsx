@@ -1,13 +1,9 @@
 "use client";
 
 import { DataSourceBadge } from "@/components/providers/data-source-badge";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Drawer,
-  DrawerContent,
-  DrawerTitle,
-  DrawerTrigger,
-} from "@/components/ui/drawer";
+import { DetailSurface } from "@/components/ui/detail-surface";
 import { UI_STRINGS } from "@/lib/copy/deck";
 
 /**
@@ -46,6 +42,13 @@ export function SecondIssuerCard({ identity }: { identity: SecondIssuerIdentity 
       <p className="text-sm font-medium text-content-emphasis">
         {identity.issuerName}
       </p>
+      <Badge
+        variant="outline"
+        data-slot="quote-availability-badge"
+        className="w-fit px-2 text-xs text-content-subtle"
+      >
+        {UI_STRINGS.compare.quoteUnavailable}
+      </Badge>
       <p className="max-w-prose text-sm leading-relaxed text-content-default">
         {UI_STRINGS.nvdaonQuoteUnavailable}
       </p>
@@ -60,30 +63,25 @@ export function SecondIssuerCard({ identity }: { identity: SecondIssuerIdentity 
             {UI_STRINGS.reviewIssuerTerms}
           </a>
         </Button>
-        <Drawer>
-          <DrawerTrigger asChild>
+        <DetailSurface
+          trigger={
             <Button type="button" variant="outline">
               {UI_STRINGS.compare.detail}
             </Button>
-          </DrawerTrigger>
-          <DrawerContent>
-            <div className="mx-auto flex w-full max-w-xl flex-col gap-2 px-4 pb-8">
-              <DrawerTitle className="text-base font-semibold text-content-emphasis">
-                {UI_STRINGS.compare.detail}
-              </DrawerTitle>
-              <div className="flex flex-col gap-2 rounded-xl bg-bg-muted p-4 text-sm">
-                {identity.issuerId ? (
-                  <span className="font-mono text-xs break-all text-content-default">
-                    {identity.issuerId}
-                  </span>
-                ) : null}
-                <span className="font-mono text-xs break-all text-content-default">
-                  {identity.docsUrl}
-                </span>
-              </div>
-            </div>
-          </DrawerContent>
-        </Drawer>
+          }
+          title={UI_STRINGS.compare.detail}
+        >
+          <div className="flex flex-col gap-2 rounded-xl bg-bg-muted p-4 text-sm">
+            {identity.issuerId ? (
+              <span className="font-mono text-xs break-all text-content-default">
+                {identity.issuerId}
+              </span>
+            ) : null}
+            <span className="font-mono text-xs break-all text-content-default">
+              {identity.docsUrl}
+            </span>
+          </div>
+        </DetailSurface>
       </div>
     </div>
   );

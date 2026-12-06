@@ -12,12 +12,7 @@ import {
   AccordionTrigger,
 } from "@/components/ui/accordion";
 import { Button } from "@/components/ui/button";
-import {
-  Drawer,
-  DrawerContent,
-  DrawerTitle,
-  DrawerTrigger,
-} from "@/components/ui/drawer";
+import { DetailSurface } from "@/components/ui/detail-surface";
 import { Kbd } from "@/components/ui/kbd";
 import type { Receipt } from "@/lib/contracts/receipt";
 import { UI_STRINGS } from "@/lib/copy/deck";
@@ -245,8 +240,8 @@ export function IssuerCard({ receipt, onCompareQuote }: IssuerCardProps) {
             {UI_STRINGS.reviewIssuerTerms}
           </a>
         </Button>
-        <Drawer>
-          <DrawerTrigger asChild>
+        <DetailSurface
+          trigger={
             <Button
               type="button"
               variant="outline"
@@ -254,41 +249,36 @@ export function IssuerCard({ receipt, onCompareQuote }: IssuerCardProps) {
             >
               {fields.detail}
             </Button>
-          </DrawerTrigger>
-          <DrawerContent>
-            <div className="mx-auto flex w-full max-w-xl flex-col gap-2 px-4 pb-8">
-              <DrawerTitle className="text-base font-semibold text-content-emphasis">
-                {fields.detail}
-              </DrawerTitle>
-              <Accordion
-                type="single"
-                collapsible
-                className="rounded-xl border border-border-subtle bg-bg-muted px-4"
-              >
-                <AccordionItem value="route-pools" className="border-border-subtle">
-                  <AccordionTrigger>{UI_STRINGS.preview.routeHops}</AccordionTrigger>
-                  <AccordionContent className="flex flex-col gap-3">
-                    {receipt.routeHops.map((routeHop) => (
-                      <div key={routeHop.ammKey} className="flex flex-col gap-1">
-                        <span className="text-xs text-content-subtle">
-                          {routeHop.label}
-                        </span>
-                        <div className="flex items-baseline justify-between gap-4">
-                          <span className="shrink-0 text-content-subtle">
-                            {UI_STRINGS.preview.hopAmmKey}
-                          </span>
-                          <span className="min-w-0 text-right font-mono tabular-nums break-all text-content-default">
-                            {routeHop.ammKey}
-                          </span>
-                        </div>
-                      </div>
-                    ))}
-                  </AccordionContent>
-                </AccordionItem>
-              </Accordion>
-            </div>
-          </DrawerContent>
-        </Drawer>
+          }
+          title={fields.detail}
+        >
+          <Accordion
+            type="single"
+            collapsible
+            className="rounded-xl border border-border-subtle bg-bg-muted px-4"
+          >
+            <AccordionItem value="route-pools" className="border-border-subtle">
+              <AccordionTrigger>{UI_STRINGS.preview.routeHops}</AccordionTrigger>
+              <AccordionContent className="flex flex-col gap-3">
+                {receipt.routeHops.map((routeHop) => (
+                  <div key={routeHop.ammKey} className="flex flex-col gap-1">
+                    <span className="text-xs text-content-subtle">
+                      {routeHop.label}
+                    </span>
+                    <div className="flex items-baseline justify-between gap-4">
+                      <span className="shrink-0 text-content-subtle">
+                        {UI_STRINGS.preview.hopAmmKey}
+                      </span>
+                      <span className="min-w-0 text-right font-mono tabular-nums break-all text-content-default">
+                        {routeHop.ammKey}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </AccordionContent>
+            </AccordionItem>
+          </Accordion>
+        </DetailSurface>
       </div>
     </div>
   );

@@ -174,6 +174,7 @@ export const UI_STRINGS = {
     restrictions: "Transfer and delegate restrictions",
     copyMint: "Copy mint address",
     verifiedAlternatives: "Verified alternatives",
+    quoteUnavailable: "Quote unavailable",
   },
 
   /** PreviewView (SPEC-FE §6.5): decoded transaction summary labels. */
