@@ -281,6 +281,31 @@ export const UI_STRINGS = {
     refreshFailed: "The re-run failed. The previous receipt stays shown.",
   },
 
+  /** Preview screen (SPEC-FE §2 route 6): three-phase flow, confirmation, blocks. */
+  previewScreen: {
+    phasePreflight: "Preflight",
+    phaseDecode: "Decode",
+    phaseSimulation: "Simulation",
+    progressLabel: "Preview phases",
+    preflightHeading: "Preflight balances",
+    transactionHeading: "Unsigned transaction",
+    publicAddressLabel: "Public demo address",
+    actualUsdcLabel: "actual USDC (base units)",
+    requiredUsdcLabel: "required USDC (base units)",
+    actualSolLabel: "actual SOL (lamports)",
+    requiredSolLabel: "required SOL (lamports)",
+    ataLabel: "token account (ATA)",
+    ataPresent: "present",
+    ataAbsent: "not present",
+    blockHeightLabel: "block height at preflight",
+    checkedAtLabel: "checked at (UTC)",
+    confirmLabel: "I confirm this public address.",
+    building: "Building the unsigned preview…",
+    requestFailed:
+      "The preview could not be built. The receipt stays shown; nothing was signed or sent.",
+    preflightNotRecorded: "No funded-taker preflight was recorded for this receipt.",
+  },
+
   /** PreviewView (SPEC-FE §6.5): decoded transaction summary labels. */
   preview: {
     decodedInstructions: "Decoded instructions",
