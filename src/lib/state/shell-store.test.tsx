@@ -222,7 +222,10 @@ describe("useReceipt", () => {
     act(() => useShellStore.getState().setStage("receipt"));
     expect(fetchSpy).toHaveBeenCalledTimes(1);
 
-    act(() => result.current.refresh());
+    // void-wrapped: refresh resolves a settle promise; act stays synchronous.
+    act(() => {
+      void result.current.refresh();
+    });
     await waitFor(() => expect(result.current.status).toBe("ready"));
     expect(fetchSpy).toHaveBeenCalledTimes(2);
     // The refreshed flow stays fetched: returning to analyzing refetches nothing.
@@ -291,6 +294,39 @@ describe("useReceipt", () => {
     await waitFor(() => expect(result.current.status).toBe("ready"));
 
     expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(useShellStore.getState().receipt).toEqual(FIXTURE_OK_NVDA);
+  });
+
+  // Task 40: the receipt screen reports Refresh through toast.promise, so
+  // refresh() resolves a settle flag — true when the fetch landed, false
+  // when it failed (it never rejects: void-style onClick callers stay safe).
+  it("refresh() resolves true when the fetch lands and false when it fails", async () => {
+    const fetchSpy = stubFetch(200, FIXTURE_OK_NVDA);
+    act(() => useShellStore.setState({ stage: "analyzing" }));
+
+    const { result } = renderHook(() => useReceipt());
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+
+    let settled: boolean | undefined;
+    act(() => {
+      void result.current.refresh().then((value) => {
+        settled = value;
+      });
+    });
+    await waitFor(() => expect(settled).toBe(true));
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("{}", { status: 500 })),
+    );
+    let failed: boolean | undefined;
+    act(() => {
+      void result.current.refresh().then((value) => {
+        failed = value;
+      });
+    });
+    await waitFor(() => expect(failed).toBe(false));
     expect(useShellStore.getState().receipt).toEqual(FIXTURE_OK_NVDA);
   });
 });

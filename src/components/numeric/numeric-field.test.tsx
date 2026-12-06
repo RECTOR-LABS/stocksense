@@ -67,6 +67,27 @@ describe("NumericField evidence link", () => {
     const evidence = screen.getByRole("link", { name: "evidence for all-in premium" });
     expect(evidence).toHaveAttribute("href", PROVIDER_FIELD.sourceRef);
   });
+
+  // Task-40 scheme-pointer ruling: scheme pointers have no resolvable web
+  // URL, so they render as verbatim text — never a link that cannot navigate.
+  it("renders a scheme-pointer sourceRef as pointer text, not a navigable link", () => {
+    render(
+      <NumericField
+        field={{ ...PROVIDER_FIELD, sourceRef: "jupiter:/order?amount=100" }}
+        label="size impact"
+      />,
+    );
+
+    expect(screen.queryByRole("link")).toBeNull();
+    const pointer = screen.getByText("jupiter:/order?amount=100");
+    expect(pointer.getAttribute("data-slot")).toBe("numeric-field-source");
+  });
+
+  it("keeps http(s) sourceRefs as real evidence links", () => {
+    render(<NumericField field={PROVIDER_FIELD} label="reference value" />);
+
+    expect(screen.getByRole("link", { name: "evidence for reference value" })).toBeTruthy();
+  });
 });
 
 describe("NumericField app-calculated tag", () => {

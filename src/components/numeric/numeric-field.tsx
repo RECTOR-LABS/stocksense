@@ -11,9 +11,10 @@ import { UI_STRINGS } from "@/lib/copy/deck";
 /**
  * Contract-shaped numeric value (SPEC-FE §6.1, SPEC-UIUX §6): the value
  * formatted per its unit, right-aligned tabular figures, the evidence link
- * on/adjacent to the number, metadata (asOf, bases, formula version) in the
- * tooltip, and the app-computed vs provider-returned visual tag — never
- * attributing an app formula to a provider.
+ * or verbatim scheme-pointer text on/adjacent to the number (Task-40
+ * ruling), metadata (asOf, bases, formula version) in the tooltip, and the
+ * app-computed vs provider-returned visual tag — never attributing an app
+ * formula to a provider.
  */
 
 const SOURCE_SCHEME_PROVIDER: Record<string, BadgeProvider> = {
@@ -32,6 +33,17 @@ export function providerFromSourceRef(sourceRef: string): BadgeProvider | null {
     if (sourceRef.startsWith(scheme)) return provider;
   }
   return null;
+}
+
+/**
+ * Task-40 evidence-pointer ruling: only http(s) sourceRefs resolve to a
+ * navigable web page. Scheme pointers (`jupiter:`, `alpaca:`,
+ * `geckoterminal:`, `receipt:` …) are evidence identifiers, not URLs —
+ * they render verbatim as text beside the number (never a link that
+ * cannot navigate, never a fabricated resolution).
+ */
+export function isResolvableSourceRef(sourceRef: string): boolean {
+  return /^https?:\/\//i.test(sourceRef);
 }
 
 const USD_FORMAT = new Intl.NumberFormat("en-US", {
@@ -105,15 +117,25 @@ export function NumericField({ field, label, kind = "provider" }: NumericFieldPr
         </Tooltip>
       </TooltipProvider>
       {kind === "provider" ? <ProviderBadge sourceRef={field.sourceRef} /> : null}
-      <a
-        href={field.sourceRef}
-        target="_blank"
-        rel="noopener noreferrer"
-        aria-label={`${evidenceFor} ${label}`}
-        className="inline-flex items-center rounded-[6px] text-content-subtle underline-offset-2 hover:text-content-default focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 active:opacity-70"
-      >
-        <ExternalLink aria-hidden className="size-3" />
-      </a>
+      {isResolvableSourceRef(field.sourceRef) ? (
+        <a
+          href={field.sourceRef}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label={`${evidenceFor} ${label}`}
+          className="inline-flex items-center rounded-[6px] text-content-subtle underline-offset-2 hover:text-content-default focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 active:opacity-70"
+        >
+          <ExternalLink aria-hidden className="size-3" />
+        </a>
+      ) : (
+        <span
+          data-slot="numeric-field-source"
+          title={`${evidenceFor} ${label}`}
+          className="max-w-full text-right font-mono text-[11px] leading-4 break-all text-content-subtle"
+        >
+          {field.sourceRef}
+        </span>
+      )}
     </span>
   );
 }

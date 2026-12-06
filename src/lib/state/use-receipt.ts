@@ -27,12 +27,20 @@ async function requestReceipt(
       throw new Error(`receipt request failed: HTTP ${response.status}`);
     }
     const receipt = (await response.json()) as Receipt | BlockedReceipt;
-    if (signal.aborted) return;
+    if (signal.aborted) {
+      settleRefreshResult(false);
+      return;
+    }
     setReceipt(receipt);
     setStatus("ready");
+    settleRefreshResult(true);
   } catch (error) {
-    if (error instanceof DOMException && error.name === "AbortError") return;
+    if (error instanceof DOMException && error.name === "AbortError") {
+      settleRefreshResult(false);
+      return;
+    }
     setStatus("error");
+    settleRefreshResult(false);
   }
 }
 
@@ -49,10 +57,26 @@ async function requestReceipt(
 let fetchedFlowKey: string | null = null;
 let inFlight: AbortController | null = null;
 
+/**
+ * Settle flag for the in-flight refresh (Task 40): the receipt screen
+ * reports Refresh through `toast.promise`, which needs the fetch's
+ * outcome. `true` = the fetch landed, `false` = it failed or was
+ * superseded. Never rejects, so void-style `onClick={refresh}` callers
+ * stay free of unhandled rejections.
+ */
+let settleRefresh: ((settled: boolean) => void) | null = null;
+
+function settleRefreshResult(settled: boolean): void {
+  const settle = settleRefresh;
+  settleRefresh = null;
+  settle?.(settled);
+}
+
 /** Test seam: clears the session-scoped single-fetch flow record. */
 export function resetReceiptFlowForTest(): void {
   fetchedFlowKey = null;
   inFlight = null;
+  settleRefresh = null;
 }
 
 /**
@@ -71,11 +95,13 @@ export function markReceiptFlowForTest(asset: string, amountUsd: number): void {
  * when the flow enters `analyzing` and on a committed amount change.
  * The response is stored via `setReceipt`; every screen renders from
  * the store without refetching. `refresh()` performs the one new call
- * behind Refresh / "Re-run analysis" and never reuses the flow key.
+ * behind Refresh / "Re-run analysis" and never reuses the flow key; it
+ * resolves `true` when that call landed and `false` when it failed or
+ * was superseded (the toast-promise seam, Task 40).
  */
 export function useReceipt(): {
   status: ReceiptFlowStatus;
-  refresh: () => void;
+  refresh: () => Promise<boolean>;
 } {
   const stage = useShellStore((state) => state.stage);
   const selectedAsset = useShellStore((state) => state.selectedAsset);
@@ -101,9 +127,12 @@ export function useReceipt(): {
     runFlow(selectedAsset, amountUsd);
   }, [stage, selectedAsset, amountUsd, runFlow]);
 
-  const refresh = useCallback(() => {
+  const refresh = useCallback((): Promise<boolean> => {
     fetchedFlowKey = `${selectedAsset}:${amountUsd}`;
+    const { promise: settled, resolve } = Promise.withResolvers<boolean>();
+    settleRefresh = resolve;
     runFlow(selectedAsset, amountUsd);
+    return settled;
   }, [runFlow, selectedAsset, amountUsd]);
 
   return { status, refresh };

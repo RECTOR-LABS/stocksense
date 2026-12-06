@@ -258,6 +258,29 @@ export const UI_STRINGS = {
     },
   },
 
+  /** Receipt screen (SPEC-FE §2 route 5; SPEC-UIUX §3.1 step 5/§6). */
+  receipt: {
+    totalCashOutlayLabel: "Total cash outlay",
+    exposureLine: "For {amount-usd} of {variant} exposure.",
+    provenanceHeading: "Provenance",
+    provenance: {
+      referenceValue: "Reference value (IEX ask)",
+      marketPrice: "{variant} market price",
+      sizeImpact: "Size impact",
+      platformFee: "Platform fee",
+      lastCloseComparison: "vs previous close (IEX)",
+    },
+    integrityHeading: "Integrity",
+    integrityTrigger: "Integrity hashes",
+    contentHashLabel: "Content hash",
+    routerSetHashLabel: "Router set hash",
+    computedAtLabel: "Computed (UTC)",
+    quoteExpiresLabel: "Quote expires (UTC)",
+    refreshLoading: "Re-running the comparison…",
+    refreshDone: "Receipt updated.",
+    refreshFailed: "The re-run failed. The previous receipt stays shown.",
+  },
+
   /** PreviewView (SPEC-FE §6.5): decoded transaction summary labels. */
   preview: {
     decodedInstructions: "Decoded instructions",
