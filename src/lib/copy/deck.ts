@@ -1,0 +1,119 @@
+import type { BadgeProvider } from "../contracts/entities";
+import { COPY_DECK, RISK_GROUP_TEXTS, type BlockedCopy } from "./blocked-copy";
+
+/**
+ * The copy deck (SPEC-UIUX §5): every UI string the FE renders. Blocked
+ * receipt copy (COPY_DECK, RISK_GROUP_TEXTS) lives in Task 2's
+ * blocked-copy.ts — the single source the server pipeline reads to fill
+ * `explanation`/`safeNextAction`; this module re-exports it unchanged and
+ * adds UI_STRINGS for every non-block string (SPEC-UIUX §3/§4/§5.5/§6/§13).
+ * No component may improvise copy (§5.4).
+ */
+
+export type CopyEntry = BlockedCopy;
+
+export { COPY_DECK, RISK_GROUP_TEXTS };
+
+/** Asset-generic substitution context (§5.1:87: issuer-name=NVIDIA, ticker=NVDA, variant=NVDAx). */
+export type FormatContext = {
+  variant?: string;
+  ticker?: string;
+  issuerName?: string;
+};
+
+const CTX_VALUE_BY_PLACEHOLDER: Record<string, keyof FormatContext> = {
+  variant: "variant",
+  ticker: "ticker",
+  "issuer-name": "issuerName",
+};
+
+/**
+ * Substitute {variant}/{ticker}/{issuer-name} in a copy string, or in all
+ * three parts of a CopyEntry. Unknown placeholders — and known placeholders
+ * whose context field is missing — render visibly, never swallowed.
+ */
+export function formatCopy(text: string, ctx: FormatContext): string;
+export function formatCopy(entry: CopyEntry, ctx: FormatContext): CopyEntry;
+export function formatCopy(
+  textOrEntry: string | CopyEntry,
+  ctx: FormatContext,
+): string | CopyEntry {
+  if (typeof textOrEntry === "string") return substitute(textOrEntry, ctx);
+  return {
+    whatFailed: substitute(textOrEntry.whatFailed, ctx),
+    whyItMatters: substitute(textOrEntry.whyItMatters, ctx),
+    safeNextAction: substitute(textOrEntry.safeNextAction, ctx),
+  };
+}
+
+function substitute(text: string, ctx: FormatContext): string {
+  return text.replaceAll(/\{([a-z-]+)\}/g, (token: string, name: string) => {
+    const key = CTX_VALUE_BY_PLACEHOLDER[name];
+    const value = key === undefined ? undefined : ctx[key];
+    return value === undefined ? token : value;
+  });
+}
+
+export const UI_STRINGS = {
+  /** Entry screen (SPEC-FE §5, SPEC-UIUX §3.1). */
+  entryHeadline: "What would you like to understand?",
+  issuerExplanation:
+    "Several issuers can create tokens linked to the same stock. They are different assets with different prices and exit rules.",
+  understandAsset: "Understand {ticker}",
+
+  /** Fixed control labels (SPEC-UIUX §4/§13). */
+  compareQuote: "Compare quote",
+  seeRisks: "See risks",
+  continueToReceipt: "Continue to receipt",
+  reviewIssuerTerms: "Review issuer terms",
+  previewUnsignedTransaction: "Preview unsigned transaction",
+  doNothing: "Do nothing",
+  startOver: "Start over",
+  refresh: "Refresh",
+  rerunAnalysis: "Re-run analysis",
+  openIssuerApp: "Open issuer app",
+  learnMore: "Learn more",
+
+  /** Fixed statements and notices (SPEC-UIUX §5.5/§5.3). */
+  nothingSignedOrSent: "Nothing has been signed or sent.",
+  fundedTakerNotice:
+    "This preview uses a public demo address. StockSense never asks for private keys and nothing is signed or sent.",
+  nvdaonQuoteUnavailable:
+    "Ondo's price is quote-driven. Pool prices are not a reliable buy price. Get a quote in the issuer app; StockSense cannot compare this route yet.",
+  singleIssuer:
+    "StockSense could not verify a second issuer for {ticker}. The {issuer-name} card is the only verified issuer, so there is nothing to compare it against yet.",
+  nonAdvisoryNotice:
+    "StockSense provides an informational comparison and non-broadcast simulation, not investment, legal, or tax advice. A tokenized stock is not a share. Premiums, discounts, and impact estimates are not profit forecasts. You are responsible for reviewing issuer terms and local eligibility.",
+
+  /** Numeric presentation (SPEC-UIUX §6). */
+  appCalculatedTag: "app-calculated",
+  diagnosticLabel: "diagnostic — already included in the total above; not added again",
+  lastCloseLabel: "previous close (IEX only)",
+  queueSkeleton: "checking route pools…",
+  sourceLink: "Source",
+
+  /** Session and warning banners (SPEC-FE §5 state rows; SPEC-UIUX §8/§13). */
+  staleBanner: "Signal stale — these numbers may be out of date.",
+  haltVsPauseWarning:
+    "The issuer's primary market has halted trading. This is not an onchain pause: transfers of {variant} still work, so the comparison and preview stay available.",
+  sessionBanners: {
+    preMarket:
+      "Pre-market session. Reference prices are IEX-only and may be less reliable; the token can still trade.",
+    afterHours:
+      "After-hours session. Reference prices are IEX-only and may be less reliable; the token can still trade.",
+    closed: "Share market closed; token may still trade",
+  },
+
+  /** Provider display names (SPEC-UIUX §7 attribution; keyed by BadgeProvider). */
+  providerNames: {
+    coingecko: "CoinGecko",
+    geckoterminal: "GeckoTerminal",
+    alpaca: "Alpaca",
+    xstocks: "xStocks",
+    jupiter: "Jupiter",
+    ondo: "Ondo",
+    solana: "Solana",
+  },
+} as const satisfies Record<string, unknown> & {
+  providerNames: Record<BadgeProvider, string>;
+};

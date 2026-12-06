@@ -1,4 +1,5 @@
 import type { BadgeProvider } from "@/lib/contracts/entities";
+import { UI_STRINGS } from "@/lib/copy/deck";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "cn";
 
@@ -18,15 +19,7 @@ const SEGMENT_MARKS = [
   "bg-chart-5",
 ] as const;
 
-const PROVIDER_LABELS: Record<BadgeProvider, string> = {
-  coingecko: "CoinGecko",
-  geckoterminal: "GeckoTerminal",
-  alpaca: "Alpaca",
-  xstocks: "xStocks",
-  jupiter: "Jupiter",
-  ondo: "Ondo",
-  solana: "Solana",
-};
+const PROVIDER_LABELS: Record<BadgeProvider, string> = UI_STRINGS.providerNames;
 
 export interface CategoryBarProps {
   segments: Array<{

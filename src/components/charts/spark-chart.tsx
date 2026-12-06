@@ -1,5 +1,7 @@
 import { ExternalLink } from "lucide-react";
 
+import { UI_STRINGS } from "@/lib/copy/deck";
+
 /**
  * Hand-rolled context-labelled sparkline (Task 30): one polyline over
  * the caller's points, an accessible name, and a provenance link to
@@ -65,7 +67,7 @@ export function SparkChart({ points, label, sourceRef }: SparkChartProps) {
           className="inline-flex items-center gap-1 rounded-sm underline decoration-border-default underline-offset-2 hover:text-content-default focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 active:opacity-70"
         >
           <ExternalLink aria-hidden className="size-3" />
-          Source
+          {UI_STRINGS.sourceLink}
         </a>
       </figcaption>
     </figure>
