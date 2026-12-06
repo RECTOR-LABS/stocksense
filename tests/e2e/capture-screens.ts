@@ -13,8 +13,13 @@ import { UI_STRINGS } from "../../src/lib/copy/deck";
  * fixture-labelled submission shots from Task 45's fixture-deps world —
  * ① the `/compare` screen, the verified NVDAx card beside the NVDAon
  * quote-unavailable branch, and ② the `/preview` funded-taker preflight
- * with the fixture demo taker's honest insufficient balances (actual vs
- * required, never a failure presented as a pass). The live success shots
+ * in the SOL-short variant: the fixture demo taker covers the USDC
+ * requirement but is short of the SOL a preview needs, so the honest
+ * insufficient banner ("not enough USDC or SOL") matches the displayed
+ * rows. The variant is authored at the capture seam (Task 45 mutation
+ * precedent, named below) from the fixture $500 receipt; the USDC-short
+ * variant stays available as the recorded Task 49 evidence
+ * (`evidence/ui/unfunded-taker-preview.png`). The live success shots
  * (③ ④) are Task 60's, after Gate D funds the taker. Every capture is
  * labelled FIXTURE in-frame; captures render under `prefers-reduced-
  * motion` so the settled composition is shot, never a mid-animation frame
@@ -36,7 +41,13 @@ const PREVIEW_URL = `${BASE_URL}/preview`;
 const UNFUNDED_QUERY = "asset=NVDA&amountUsd=500&side=buy";
 
 /** Only the fields the script asserts on are named. */
-type FixturePreflight = { sufficient?: boolean };
+type FixturePreflight = {
+  sufficient?: boolean;
+  actualUsdcBase?: string;
+  requiredUsdcBase?: string;
+  actualSolLamports?: string;
+  requiredSolLamports?: string;
+};
 type FixtureReceipt = {
   status?: string;
   receiptId?: string;
@@ -96,48 +107,178 @@ async function captureCompare(page: Page): Promise<void> {
     .waitFor({ state: "visible" });
 
   await labelFixtureEvidence(page);
+  // The label paints one frame after its DOM insert; a double rAF makes
+  // the screenshot wait for the painted frame (missed-label flake).
+  await page.evaluate(async () => {
+    for (let frame = 0; frame < 2; frame++) {
+      const { promise, resolve } = Promise.withResolvers<void>();
+      requestAnimationFrame(() => resolve());
+      await promise;
+    }
+  });
   await page.screenshot({ path: join(OUT_DIR, "01-compare-quote-unavailable.png") });
 }
+
+/**
+ * Capture-only vertical reclaim (T53 fix round): tightens the shell's
+ * page padding, composition gaps and footer padding for this document so
+ * the §5.3 notice sits fully in-frame at 1280×800. Applied as JS CSSOM
+ * writes (`el.style.setProperty`) AFTER the panel render proves
+ * hydration has replaced the server tree — earlier writes (injected
+ * `<style>` elements included) are lost to that re-render. No app
+ * surface changes — the shipped components and copy render untouched;
+ * the styles die with the navigation.
+ */
+function reclaimVerticalChrome(): void {
+  const container = document.querySelector<HTMLElement>(
+    'body > div:has(> main[data-slot="composition"])',
+  );
+  const composition = document.querySelector<HTMLElement>('main[data-slot="composition"]');
+  const notice = document.querySelector<HTMLElement>('footer[data-slot="footer-notice"]');
+  // Tailwind v4 compiles py-* to the logical padding-block, so the
+  // override sets the logical and the physical longhands — an inline
+  // physical value alone never meets the utility's declaration slot.
+  container?.style.setProperty("padding-block", "8px", "important");
+  container?.style.setProperty("padding-top", "8px", "important");
+  container?.style.setProperty("padding-bottom", "8px", "important");
+  composition?.style.setProperty("gap", "8px", "important");
+  notice?.style.setProperty("padding-block-start", "12px", "important");
+  notice?.style.setProperty("padding-block-end", "8px", "important");
+  notice?.style.setProperty("padding-top", "12px", "important");
+  notice?.style.setProperty("padding-bottom", "8px", "important");
+}
+
+/**
+ * The SOL-short unfunded-preview variant (T53 fix round): the fixture
+ * taker covers the USDC requirement but is short of the SOL the preview
+ * needs, so the banner copy and the displayed rows tell one story. The
+ * minted requirements are asserted before authoring — the variant is
+ * meaningless if the fixture world's requirement shape drifts.
+ */
+const VARIANT_USDC_ACTUAL = "600000000";
+const VARIANT_SOL_ACTUAL = "400000";
 
 async function capturePreflight(page: Page): Promise<void> {
   const response = await page.request.get(`${BASE_URL}/api/receipt?${UNFUNDED_QUERY}`);
   assert(response.ok(), `fixture receipt route answered HTTP ${response.status()}`);
-  const receipt = (await response.json()) as FixtureReceipt;
-  assert(receipt.status === "ok", `the $500 fixture flow rode a ${receipt.status} receipt`);
+  // The fetched record is the USDC-short variant (actual USDC below the
+  // requirement) — kept available, not shipped (Task 49 evidence carries it).
+  const usdcShortReceipt = (await response.json()) as FixtureReceipt;
   assert(
-    receipt.preflight?.sufficient === false,
-    "the fixture preflight reads sufficient — the unfunded scenario did not mint",
+    usdcShortReceipt.status === "ok",
+    `the $500 fixture flow rode a ${usdcShortReceipt.status} receipt`,
+  );
+  const minted = usdcShortReceipt.preflight;
+  assert(minted?.sufficient === false, "the fixture preflight reads sufficient");
+  assert(
+    minted?.requiredUsdcBase === "501000000" && minted?.requiredSolLamports === "1010000",
+    `fixture requirements drifted (${minted?.requiredUsdcBase} USDC / ${minted?.requiredSolLamports} SOL)`,
+  );
+
+  // Author the SOL-short shipping variant at the capture seam (Task 45
+  // mutation precedent, named): USDC covers, SOL is short — the honest
+  // insufficient state with the banner matching both displayed rows.
+  const preflightReceipt: FixtureReceipt = {
+    ...usdcShortReceipt,
+    preflight: {
+      ...minted,
+      actualUsdcBase: VARIANT_USDC_ACTUAL,
+      actualSolLamports: VARIANT_SOL_ACTUAL,
+    },
+  };
+  assert(
+    preflightReceipt.preflight?.actualUsdcBase === VARIANT_USDC_ACTUAL &&
+      preflightReceipt.preflight?.actualSolLamports === VARIANT_SOL_ACTUAL,
+    "the SOL-short variant did not take",
   );
 
   await seedShellState(page, {
     selectedAsset: "NVDA",
     amountUsd: 500,
-    receiptId: receipt.receiptId,
+    receiptId: preflightReceipt.receiptId,
     // Expiry retiming (Task 45 precedent, named): keeps the capture inside
     // the fresh window no matter how long the shot takes to settle — the
     // /preview expiry hooks track the receipt's own expiresAt.
     expiresAt: new Date(Date.now() + 1_800_000).toISOString(),
     receipt: {
-      ...receipt,
+      ...preflightReceipt,
       expiresAt: new Date(Date.now() + 1_800_000).toISOString(),
     },
   });
   await page.goto(PREVIEW_URL, { waitUntil: "networkidle" });
 
-  // The panel is the shot: preflight balances (actual vs required), the
-  // honest insufficient warning, the confirmation gate.
+  // The panel is the shot: preflight balances (the SOL shortfall against
+  // the covered USDC), the honest insufficient warning, the confirm gate.
   const facts = page.locator('[data-slot="preflight-facts"]');
   await facts.waitFor({ state: "visible" });
   const factsText = (await facts.textContent()) ?? "";
-  assert(
-    factsText.includes("250000000") && factsText.includes("501000000"),
-    "preflight facts lack the fixture actual/required balances",
-  );
+  for (const value of [
+    VARIANT_USDC_ACTUAL,
+    VARIANT_SOL_ACTUAL,
+    "501000000",
+    "1010000",
+  ]) {
+    assert(
+      factsText.includes(value),
+      `preflight facts lack ${value} (rendered: ${factsText.slice(0, 200)})`,
+    );
+  }
   await page
     .locator('[data-slot="preflight-panel"] [data-slot="inline-banner"]')
     .waitFor({ state: "visible" });
 
+  // The reclaim runs only after the panel renders: the waits above prove
+  // hydration has replaced the server tree, so the CSSOM writes stick
+  // (applied pre-hydration they are lost to the re-render). The settle
+  // poll reads the applied value back with a bounded wait — the write
+  // lands on the live tree, never assumed.
+  await page.evaluate(reclaimVerticalChrome);
+  await page
+    .waitForFunction(
+      () =>
+        getComputedStyle(
+          document.querySelector('body > div:has(> main[data-slot="composition"])')!,
+        ).paddingTop === "8px",
+      { timeout: 2_000 },
+    )
+    .catch(() => {
+      // The reclaim never read applied (render timing); the scroll nudge
+      // below is the deterministic fallback.
+    });
+
+  // The §5.3 notice must sit fully in-frame, measured and asserted —
+  // never assumed. The reclaim above normally lands it; a scroll nudge
+  // covers the remainder.
+  const footerBottom = (): Promise<number> =>
+    page.evaluate(
+      () =>
+        document.querySelector('[data-slot="footer-notice"]')!.getBoundingClientRect()
+          .bottom,
+    );
+  const viewportHeight = page.viewportSize()?.height ?? 0;
+  let bottom = await footerBottom();
+  if (bottom > viewportHeight) {
+    await page.evaluate(
+      (pixels) => window.scrollBy(0, Math.ceil(pixels)),
+      bottom - viewportHeight,
+    );
+    bottom = await footerBottom();
+  }
+  assert(
+    bottom <= viewportHeight,
+    `the footer notice is cropped (${bottom} > ${viewportHeight})`,
+  );
+
   await labelFixtureEvidence(page);
+  // The label paints one frame after its DOM insert; a double rAF makes
+  // the screenshot wait for the painted frame (missed-label flake).
+  await page.evaluate(async () => {
+    for (let frame = 0; frame < 2; frame++) {
+      const { promise, resolve } = Promise.withResolvers<void>();
+      requestAnimationFrame(() => resolve());
+      await promise;
+    }
+  });
   await page.screenshot({ path: join(OUT_DIR, "02-funded-taker-preflight.png") });
 }
 
