@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import type { BlockedReceipt } from "@/lib/contracts/blocked";
 import type { Receipt } from "@/lib/contracts/receipt";
@@ -37,6 +37,25 @@ async function requestReceipt(
 }
 
 /**
+ * Flow state lives at module scope, not in refs: the flow is
+ * (asset, amount), not (asset, amount, mount) — the three analyzing
+ * routes each mount a fresh hook instance, and StrictMode re-runs
+ * effects on the same instance. A browser session gets one module
+ * instance, which is exactly the single-fetch contract's scope.
+ * Superseded requests are aborted by the next `runFlow`; finishing
+ * after an unmount is harmless (zustand set still lands, a local
+ * `setStatus` is a no-op).
+ */
+let fetchedFlowKey: string | null = null;
+let inFlight: AbortController | null = null;
+
+/** Test seam: clears the session-scoped single-fetch flow record. */
+export function resetReceiptFlowForTest(): void {
+  fetchedFlowKey = null;
+  inFlight = null;
+}
+
+/**
  * The single-fetch contract (SPEC-FE §9): exactly one
  * `GET /api/receipt` per (asset, committed amountUsd) flow, triggered
  * when the flow enters `analyzing` and on a committed amount change.
@@ -53,31 +72,27 @@ export function useReceipt(): {
   const amountUsd = useShellStore((state) => state.amountUsd);
   const setReceipt = useShellStore((state) => state.setReceipt);
   const [status, setStatus] = useState<ReceiptFlowStatus>("idle");
-  const fetchedFlowKey = useRef<string | null>(null);
-  const inFlight = useRef<AbortController | null>(null);
 
   const runFlow = useCallback(
     (asset: string, amount: number) => {
+      inFlight?.abort();
       const controller = new AbortController();
-      inFlight.current?.abort();
-      inFlight.current = controller;
+      inFlight = controller;
       void requestReceipt(asset, amount, setReceipt, setStatus, controller.signal);
     },
     [setReceipt],
   );
 
-  useEffect(() => () => inFlight.current?.abort(), []);
-
   useEffect(() => {
     if (stage !== "analyzing") return;
     const flowKey = `${selectedAsset}:${amountUsd}`;
-    if (fetchedFlowKey.current === flowKey) return;
-    fetchedFlowKey.current = flowKey;
+    if (fetchedFlowKey === flowKey) return;
+    fetchedFlowKey = flowKey;
     runFlow(selectedAsset, amountUsd);
   }, [stage, selectedAsset, amountUsd, runFlow]);
 
   const refresh = useCallback(() => {
-    fetchedFlowKey.current = `${selectedAsset}:${amountUsd}`;
+    fetchedFlowKey = `${selectedAsset}:${amountUsd}`;
     runFlow(selectedAsset, amountUsd);
   }, [runFlow, selectedAsset, amountUsd]);
 

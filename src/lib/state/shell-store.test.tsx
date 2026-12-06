@@ -1,9 +1,14 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
+import { StrictMode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { FIXTURE_OK_NVDA } from "@/lib/contracts/fixtures";
 import { SHELL_STORAGE_KEY, useShellStore } from "@/lib/state/shell-store";
-import { receiptRequestUrl, useReceipt } from "@/lib/state/use-receipt";
+import {
+  receiptRequestUrl,
+  resetReceiptFlowForTest,
+  useReceipt,
+} from "@/lib/state/use-receipt";
 
 const BLOCKED_FIXTURE = {
   status: "blocked",
@@ -30,6 +35,7 @@ function stubFetch(status: number, body: unknown) {
 beforeEach(() => {
   sessionStorage.clear();
   vi.unstubAllGlobals();
+  resetReceiptFlowForTest();
   useShellStore.setState({
     stage: "selecting_asset",
     selectedAsset: "NVDA",
@@ -200,5 +206,46 @@ describe("useReceipt", () => {
 
     expect(fetchSpy).toHaveBeenCalledTimes(1);
     expect(useShellStore.getState().receipt).toBeUndefined();
+  });
+
+  it("never refetches when remounting inside the same flow (/compare → /amount)", async () => {
+    const fetchSpy = stubFetch(200, FIXTURE_OK_NVDA);
+    act(() =>
+      useShellStore.setState({
+        stage: "analyzing",
+        selectedAsset: "NVDA",
+        amountUsd: 400,
+      }),
+    );
+
+    const first = renderHook(() => useReceipt());
+    await waitFor(() => expect(first.result.current.status).toBe("ready"));
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    first.unmount();
+
+    // The three analyzing routes each mount a fresh hook instance; the
+    // flow is (asset, amount), not (asset, amount, mount).
+    renderHook(() => useReceipt());
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(useShellStore.getState().receipt).toEqual(FIXTURE_OK_NVDA);
+  });
+
+  it("lands the receipt under StrictMode double-invoked effects with exactly one fetch", async () => {
+    const fetchSpy = stubFetch(200, FIXTURE_OK_NVDA);
+    act(() =>
+      useShellStore.setState({
+        stage: "analyzing",
+        selectedAsset: "NVDA",
+        amountUsd: 500,
+      }),
+    );
+
+    const { result } = renderHook(() => useReceipt(), {
+      wrapper: StrictMode,
+    });
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(useShellStore.getState().receipt).toEqual(FIXTURE_OK_NVDA);
   });
 });
