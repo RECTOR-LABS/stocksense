@@ -41,7 +41,8 @@ export function SessionPill({ session }: SessionPillProps) {
       <Icon aria-hidden className="size-3" />
       <span>{UI_STRINGS.sessionPill[session.state]}</span>
       <span className="tabular-nums">
-        {opens} to {closes} {UI_STRINGS.sessionPill.timeZoneSuffix}
+        {opens} {UI_STRINGS.sessionPill.rangeSeparator} {closes}{" "}
+        {UI_STRINGS.sessionPill.timeZoneSuffix}
       </span>
     </span>
   );

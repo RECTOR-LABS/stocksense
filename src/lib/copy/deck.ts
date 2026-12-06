@@ -132,6 +132,7 @@ export const UI_STRINGS = {
     REGULAR: "Regular session",
     AFTER_HOURS: "After hours",
     CLOSED: "Market closed",
+    rangeSeparator: "to",
     timeZoneSuffix: "ET",
   },
 
@@ -141,6 +142,7 @@ export const UI_STRINGS = {
     asOfLabel: "As of",
     priceBasisLabel: "Price basis",
     amountBasisLabel: "Amount basis",
+    basisSeparator: "·",
     formulaLabel: "Formula",
   },
 } as const satisfies Record<string, unknown> & {

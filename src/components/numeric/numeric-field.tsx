@@ -64,7 +64,7 @@ export interface NumericFieldProps {
 }
 
 export function NumericField({ field, label, kind = "provider" }: NumericFieldProps) {
-  const { evidenceFor, asOfLabel, priceBasisLabel, amountBasisLabel, formulaLabel } =
+  const { evidenceFor, asOfLabel, priceBasisLabel, amountBasisLabel, basisSeparator, formulaLabel } =
     UI_STRINGS.numericField;
 
   return (
@@ -95,7 +95,8 @@ export function NumericField({ field, label, kind = "provider" }: NumericFieldPr
               {asOfLabel} {field.asOf}
             </span>
             <span>
-              {priceBasisLabel} {field.priceBasis} · {amountBasisLabel} {field.amountBasis}
+              {priceBasisLabel} {field.priceBasis} {basisSeparator} {amountBasisLabel}{" "}
+              {field.amountBasis}
             </span>
             <span>
               {formulaLabel} {field.formulaVersion}
