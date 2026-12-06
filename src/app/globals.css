@@ -1,5 +1,6 @@
 /* Hallmark · stocksense app theme (Task 29) · surface: absolute · posture: restrained · light-default consumer-finance assistant: neutral achromatic axis with inverted black/white chrome, emerald/teal accents on small marks only, values pinned by the plan's token table */
 @import "tailwindcss";
+@import "tw-animate-css";
 @import "./tokens.css";
 
 @custom-variant dark (&:is(.dark *));
