@@ -1,7 +1,7 @@
 "use client";
 
 import { motion, useReducedMotion } from "motion/react";
-import { useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useSyncExternalStore, type ReactNode } from "react";
 
 import { CommandMenu } from "@/components/chrome/command-menu";
 import { FooterNotice } from "@/components/chrome/footer-notice";
@@ -54,6 +54,14 @@ export function AppShell({ children }: { children: ReactNode }) {
   const viewport = useViewport();
   const forcedColors = useForcedColors();
   const reducedMotion = useReducedMotion();
+
+  // Rehydrate after the first render (persist uses skipHydration): the
+  // server HTML and the first client render both show the default
+  // stage, and a persisted mid-flow stage fades in post-hydration
+  // instead of failing hydration.
+  useEffect(() => {
+    void useShellStore.persist.rehydrate();
+  }, []);
 
   const animate = reducedMotion !== true && !forcedColors;
   const template = GRID_CONFIG[stage][viewport];

@@ -113,6 +113,30 @@ describe("useShellStore", () => {
     expect(useShellStore.getState().stage).toBe("preview");
   });
 
+  it("holds defaults at creation until persist.rehydrate() is called (skipHydration)", async () => {
+    sessionStorage.setItem(
+      SHELL_STORAGE_KEY,
+      JSON.stringify({
+        state: { stage: "preview", selectedAsset: "TSLA", amountUsd: 250 },
+        version: 0,
+      }),
+    );
+
+    // A fresh module store — the server render and every client page
+    // load start here. Rehydration happens after mount, so the first
+    // client render matches the server HTML.
+    vi.resetModules();
+    const { useShellStore: fresh } = await import("@/lib/state/shell-store");
+    expect(fresh.getState().stage).toBe("selecting_asset");
+    expect(fresh.getState().selectedAsset).toBe("NVDA");
+    expect(fresh.getState().amountUsd).toBe(100);
+
+    await fresh.persist.rehydrate();
+    expect(fresh.getState().stage).toBe("preview");
+    expect(fresh.getState().selectedAsset).toBe("TSLA");
+    expect(fresh.getState().amountUsd).toBe(250);
+  });
+
   it("persists stage writes through to sessionStorage", () => {
     act(() => useShellStore.getState().setStage("analyzing"));
 

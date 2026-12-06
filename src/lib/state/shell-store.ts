@@ -69,6 +69,11 @@ export const useShellStore = create<ShellState>()(
     {
       name: SHELL_STORAGE_KEY,
       storage: createJSONStorage(() => sessionStorage),
+      // Rehydration runs after mount (AppShell), never at module
+      // creation: a synchronous rehydrate would make the first client
+      // render carry the persisted stage and mismatch the server HTML
+      // on any mid-flow reload.
+      skipHydration: true,
     },
   ),
 );
