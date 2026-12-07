@@ -36,7 +36,7 @@ export const metadata: Metadata = {
       { url: "/favicon.svg", type: "image/svg+xml" },
       { url: "/icon.svg", sizes: "32x32", type: "image/svg+xml" },
     ],
-    apple: "/apple-touch-icon.png",
+    apple: "/apple-icon.png",
   },
   openGraph: {
     title: "StockSense",

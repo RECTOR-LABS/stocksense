@@ -70,11 +70,9 @@ async function main(): Promise<void> {
       { size: 32, png: ico32 },
     ]));
 
-    // apple-touch-icon 180 (public static route: the src/app file convention's
-    // extension-less /apple-icon route 404s under this Next version, so the
-    // icon is served from /apple-touch-icon.png instead).
+    // apple-icon.png 180 (App Router file convention; route serves /apple-icon.png)
     await writeFile(
-      join("public", "apple-touch-icon.png"),
+      join("src", "app", "apple-icon.png"),
       await renderSvgToPng(page, iconSvg, { width: 180, height: 180 }),
     );
 
