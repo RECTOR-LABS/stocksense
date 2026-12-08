@@ -15,11 +15,12 @@ function packIco(entries: Array<{ size: number; png: Buffer }>): Buffer {
   header.writeUInt16LE(0, 0); // reserved
   header.writeUInt16LE(1, 2); // type: icon
   header.writeUInt16LE(entries.length, 4);
-  const directorySize = 16 * entries.length;
   const parts: Buffer[] = [header];
-  let offset = 6 + directorySize;
-  for (const { size, png } of entries) {
-    const entry = Buffer.alloc(16);
+  const directory = entries.map(() => Buffer.alloc(16));
+  parts.push(...directory);
+  let offset = 6 + 16 * entries.length;
+  entries.forEach(({ size, png }, i) => {
+    const entry = directory[i];
     entry.writeUInt8(size >= 256 ? 0 : size, 0); // width (0 = 256)
     entry.writeUInt8(size >= 256 ? 0 : size, 1); // height
     entry.writeUInt8(0, 2); // palette
@@ -28,9 +29,9 @@ function packIco(entries: Array<{ size: number; png: Buffer }>): Buffer {
     entry.writeUInt16LE(32, 6); // bits per pixel
     entry.writeUInt32LE(png.length, 8);
     entry.writeUInt32LE(offset, 12);
-    parts.push(entry, png);
+    parts.push(png);
     offset += png.length;
-  }
+  });
   return Buffer.concat(parts);
 }
 
