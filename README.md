@@ -1,5 +1,7 @@
 # StockSense
 
+![StockSense](public/brand/readme-badge.svg)
+
 **A pre-signing decision receipt and unsigned Solana preview for first-time tokenized-equity buyers.**
 
 StockSense answers one question before a person signs a swap into a tokenized stock: *What would I actually own and pay, and what could prevent me from selling or redeeming it?* It produces a source-linked, user-sized decision receipt (default **$100 of NVDA exposure**) and then assembles and simulates the resulting Solana transaction **without signing or broadcasting anything**. A config-driven asset catalogue (default **NVDA + TSLA**) lets the buyer switch underlying assets; every configured asset runs the identical verification pipeline, and the mandatory judge path stays NVDA at the $100 default.
