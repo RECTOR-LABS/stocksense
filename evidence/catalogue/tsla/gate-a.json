@@ -1,0 +1,161 @@
+{
+  "symbol": "TSLA",
+  "mode": "live",
+  "pass": true,
+  "rwaId": "tesla",
+  "mint": "XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB",
+  "jupiter": {
+    "mode": "manual",
+    "router": "metis",
+    "routingSource": "metis",
+    "inAmount": "100000000",
+    "outAmount": "24143190",
+    "routePlan": [
+      {
+        "swapInfo": {
+          "ammKey": "9p7abUFv31ycgu9kckvnoqMMvBy67dqTDM2m6HP9xokN",
+          "label": "Whirlpool",
+          "inputMint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+          "outputMint": "XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB",
+          "inAmount": "53210189",
+          "outAmount": "12860709"
+        },
+        "percent": 53.21,
+        "bps": 5321,
+        "usdValue": 53.1947760851642
+      },
+      {
+        "swapInfo": {
+          "ammKey": "A3w2AHBj4Wo8oKucv7vY3eW9VY3QQd61YxANDujNWur2",
+          "label": "Hadron",
+          "inputMint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+          "outputMint": "XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB",
+          "inAmount": "46789811",
+          "outAmount": "11306648"
+        },
+        "percent": 46.79,
+        "bps": 4679,
+        "usdValue": 46.77661291157363
+      }
+    ]
+  },
+  "route": {
+    "hops": [
+      {
+        "ammKey": "9p7abUFv31ycgu9kckvnoqMMvBy67dqTDM2m6HP9xokN",
+        "inputMint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+        "outputMint": "XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB",
+        "variantSide": true,
+        "ok": true,
+        "dex": "Orca",
+        "baseTokenMint": "XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB",
+        "quoteTokenMint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+        "reserveInUsd": 73678.1295,
+        "volumeUsdH24": 124100.224518445,
+        "poolCreatedAt": "2026-05-01T00:01:47Z"
+      },
+      {
+        "ammKey": "A3w2AHBj4Wo8oKucv7vY3eW9VY3QQd61YxANDujNWur2",
+        "inputMint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+        "outputMint": "XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB",
+        "variantSide": true,
+        "ok": true,
+        "dex": "Hadron",
+        "baseTokenMint": "XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB",
+        "quoteTokenMint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+        "reserveInUsd": 5957.1095,
+        "volumeUsdH24": 22215.8568640951,
+        "poolCreatedAt": "2026-10-08T15:13:12Z"
+      }
+    ]
+  },
+  "attempts": [
+    {
+      "attempt": 1,
+      "jupiter": {
+        "mode": "manual",
+        "router": "metis",
+        "routingSource": "metis",
+        "inAmount": "100000000",
+        "outAmount": "24143190",
+        "routePlan": [
+          {
+            "swapInfo": {
+              "ammKey": "9p7abUFv31ycgu9kckvnoqMMvBy67dqTDM2m6HP9xokN",
+              "label": "Whirlpool",
+              "inputMint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+              "outputMint": "XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB",
+              "inAmount": "53210189",
+              "outAmount": "12860709"
+            },
+            "percent": 53.21,
+            "bps": 5321,
+            "usdValue": 53.1947760851642
+          },
+          {
+            "swapInfo": {
+              "ammKey": "A3w2AHBj4Wo8oKucv7vY3eW9VY3QQd61YxANDujNWur2",
+              "label": "Hadron",
+              "inputMint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+              "outputMint": "XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB",
+              "inAmount": "46789811",
+              "outAmount": "11306648"
+            },
+            "percent": 46.79,
+            "bps": 4679,
+            "usdValue": 46.77661291157363
+          }
+        ]
+      },
+      "route": {
+        "hops": [
+          {
+            "ammKey": "9p7abUFv31ycgu9kckvnoqMMvBy67dqTDM2m6HP9xokN",
+            "inputMint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+            "outputMint": "XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB",
+            "variantSide": true,
+            "ok": true,
+            "dex": "Orca",
+            "baseTokenMint": "XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB",
+            "quoteTokenMint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+            "reserveInUsd": 73678.1295,
+            "volumeUsdH24": 124100.224518445,
+            "poolCreatedAt": "2026-05-01T00:01:47Z"
+          },
+          {
+            "ammKey": "A3w2AHBj4Wo8oKucv7vY3eW9VY3QQd61YxANDujNWur2",
+            "inputMint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+            "outputMint": "XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB",
+            "variantSide": true,
+            "ok": true,
+            "dex": "Hadron",
+            "baseTokenMint": "XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB",
+            "quoteTokenMint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+            "reserveInUsd": 5957.1095,
+            "volumeUsdH24": 22215.8568640951,
+            "poolCreatedAt": "2026-10-08T15:13:12Z"
+          }
+        ]
+      },
+      "ok": true
+    }
+  ],
+  "trades": {
+    "9p7abUFv31ycgu9kckvnoqMMvBy67dqTDM2m6HP9xokN": {
+      "ok": true,
+      "qualifyingCount": 300,
+      "newestQualifyingTimestamp": "2026-12-06T17:01:01Z",
+      "anomalousExcluded": 0,
+      "futureExcluded": 0,
+      "invalidExcluded": 0
+    },
+    "A3w2AHBj4Wo8oKucv7vY3eW9VY3QQd61YxANDujNWur2": {
+      "ok": true,
+      "qualifyingCount": 199,
+      "newestQualifyingTimestamp": "2026-12-06T16:44:50Z",
+      "anomalousExcluded": 0,
+      "futureExcluded": 0,
+      "invalidExcluded": 0
+    }
+  }
+}

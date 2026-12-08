@@ -47,6 +47,7 @@ import {
   checkTradeFreshness,
   createCgClient,
   offlineCgFetch,
+  DEFAULT_CATALOGUE,
   resolveIdentity,
   verifyRouteHops,
 } from "./gate-a-route-coverage";
@@ -1032,11 +1033,15 @@ export async function runGateB(opts: RunGateBOptions = {}): Promise<GateBResult>
     // Route-coverage check (1) — canonical identity. Runs before preflight
     // because both the order request and the preflight's output-ATA query
     // need the variant mint; checks (2)/(3) run against the taker route below.
+    // T20 remedy (a) of record: the identity observation covers the full live
+    // catalogue so the day-1 record is inclusive (Gate A same-pass ruling);
+    // the abort stays judge-asset-scoped — an honest non-judge identity
+    // failure is recorded, never fabricated, and never kills the NVDA path.
     const cg = createCgClient({ apiKey: offline ? undefined : apiKey, backoff: opts.backoff });
-    const identity = await resolveIdentity([JUDGE_ASSET], cg);
+    const identity = await resolveIdentity([...DEFAULT_CATALOGUE], cg);
     evidence.identity = identity;
     const asset = identity.assets.find((entry) => entry.symbol === JUDGE_ASSET);
-    if (!identity.ok || asset?.mint === undefined) {
+    if (asset?.mint === undefined) {
       abort(
         `route coverage check (1) identity failed for ${JUDGE_ASSET} — ${asset?.notes.join("; ") ?? identity.resolution ?? "unresolved identity"}`,
       );

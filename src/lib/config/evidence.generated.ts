@@ -33,7 +33,22 @@ export interface GeneratedEvidence {
 }
 
 export const EVIDENCE: GeneratedEvidence = {
-  "supportedAssets": [],
+  "supportedAssets": [
+    {
+      "symbol": "NVDA",
+      "rwaId": "nvidia",
+      "xstocksMint": "Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh",
+      "ondoVariantId": "nvidia-ondo-tokenized-stock",
+      "admittedAt": "2026-12-06T17:07:23.767Z"
+    },
+    {
+      "symbol": "TSLA",
+      "rwaId": "tesla",
+      "xstocksMint": "XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB",
+      "ondoVariantId": "tesla-ondo-tokenized-stock",
+      "admittedAt": "2026-12-06T17:07:23.309Z"
+    }
+  ],
   "manifests": {
     "nvda": {
       "symbol": "NVDA",

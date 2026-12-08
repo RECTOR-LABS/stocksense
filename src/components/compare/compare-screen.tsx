@@ -4,7 +4,7 @@ import { BadgeCheck } from "lucide-react";
 import { useRouter } from "next/navigation";
 import type { ReactNode } from "react";
 
-import { BlockedReceiptView } from "@/components/blocked/blocked-receipt-view";
+import { BlockedReceiptView, blockedCopyCtx } from "@/components/blocked/blocked-receipt-view";
 import { TransportError } from "@/components/blocked/transport-error";
 import { IssuerCard } from "@/components/compare/issuer-card";
 import {
@@ -154,7 +154,7 @@ export function CompareScreen({ assets, secondIssuers = {} }: CompareScreenProps
             </CompareSkeleton>
           )
         ) : receipt.status === "blocked" ? (
-          <BlockedReceiptView receipt={receipt} ctx={{ ticker: selectedAsset }} />
+          <BlockedReceiptView receipt={receipt} ctx={blockedCopyCtx(selectedAsset)} />
         ) : (
           <IssuerCard
             receipt={receipt}

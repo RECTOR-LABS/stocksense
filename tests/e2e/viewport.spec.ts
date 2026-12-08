@@ -113,6 +113,18 @@ async function settleLayout(page: Page): Promise<void> {
     await new Promise((resolve) =>
       requestAnimationFrame(() => requestAnimationFrame(() => resolve(null))),
     );
+    // The composition morphs its grid template on load (selecting_asset →
+    // receipt, 300ms ease-out-expo); measuring mid-morph made the box
+    // comparison racy (width deltas drifted run to run). Wait until the
+    // main grid's column template stops changing.
+    const template = () => getComputedStyle(document.querySelector("main")!).gridTemplateColumns;
+    let previous = template();
+    for (let tick = 0; tick < 20; tick += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      const current = template();
+      if (current === previous) break;
+      previous = current;
+    }
   });
 }
 

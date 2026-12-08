@@ -1,8 +1,10 @@
 "use client";
 
+import { motion } from "motion/react";
 import { cn } from "cn";
 
 import { BlockedReceiptView } from "@/components/blocked/blocked-receipt-view";
+import { EASE_OUT_EXPO, useEntranceMotion } from "@/components/motion/entrance";
 import type { BlockedReceipt } from "@/lib/contracts/blocked";
 import {
   Accordion,
@@ -106,6 +108,11 @@ function SimulationResult({ simulation }: { simulation: PreviewSuccess["simulati
 
 function PreviewSuccessView({ preview }: { preview: PreviewSuccess }) {
   const s = UI_STRINGS.preview;
+  // The closing statement is the moment's last element (SPEC-UIUX §15
+  // step 4): it fades in after the decoded view has landed, and renders
+  // plain under reduced motion.
+  const choreograph = useEntranceMotion();
+  const statementClassName = "text-sm font-medium text-content-default";
 
   return (
     <section data-slot="preview-view" className="flex flex-col gap-6">
@@ -160,12 +167,21 @@ function PreviewSuccessView({ preview }: { preview: PreviewSuccess }) {
       </section>
       <RouteHops hops={preview.routeHops} />
       <SimulationResult simulation={preview.simulation} />
-      <p
-        data-slot="preview-statement"
-        className="text-sm font-medium text-content-default"
-      >
-        {UI_STRINGS.nothingSignedOrSent}
-      </p>
+      {choreograph ? (
+        <motion.p
+          data-slot="preview-statement"
+          className={statementClassName}
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={{ duration: 0.4, ease: EASE_OUT_EXPO, delay: 0.45 }}
+        >
+          {UI_STRINGS.nothingSignedOrSent}
+        </motion.p>
+      ) : (
+        <p data-slot="preview-statement" className={statementClassName}>
+          {UI_STRINGS.nothingSignedOrSent}
+        </p>
+      )}
     </section>
   );
 }

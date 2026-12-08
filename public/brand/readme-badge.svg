@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="196" height="28" viewBox="0 0 196 28" role="img" aria-label="StockSense">
+  <!-- StockSense README badge (Task 55): derived from the approved mark
+       (51d3b9f); colors from src/app/tokens.css (brand-strong #009966,
+       content-emphasis #0a0a0a). -->
+  <title>StockSense</title>
+  <rect width="196" height="28" rx="6" fill="#0a0a0a"/>
+  <g transform="translate(6 2)">
+    <path fill="#009966" fill-rule="evenodd" d="M0 0h16v24l-4-3.5-4 3.5-4-3.5L0 24Z"/>
+  </g>
+  <text x="30" y="19" font-family="Inter, system-ui, sans-serif" font-size="13" font-weight="600" fill="#fafafa">StockSense</text>
+</svg>

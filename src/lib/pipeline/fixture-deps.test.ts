@@ -145,6 +145,9 @@ const ALLOWED = [
   /^playwright\.config\.ts$/,
   // The plan document quotes the guard contract itself.
   /^docs\//,
+  // The root README documents the offline demo mode for humans (T52
+  // runbook/provider reconciliation); prose, never a code surface.
+  /^README\.md$/,
 ];
 const SKIP_DIRECTORIES: Record<string, true> = {
   node_modules: true,

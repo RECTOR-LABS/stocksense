@@ -4,9 +4,9 @@
 
 StockSense answers one question before a person signs a swap into a tokenized stock: *What would I actually own and pay, and what could prevent me from selling or redeeming it?* It produces a source-linked, user-sized decision receipt (default **$100 of NVDA exposure**) and then assembles and simulates the resulting Solana transaction **without signing or broadcasting anything**. A config-driven asset catalogue (default **NVDA + TSLA**) lets the buyer switch underlying assets; every configured asset runs the identical verification pipeline, and the mandatory judge path stays NVDA at the $100 default.
 
-**Status: documentation baseline only — no code yet.** This repository currently contains the design and specification package for the build. Implementation starts after design approval and the Day-1 gates (see [Runbook](#runbook)).
+**Status: implemented — provider-verification gates in progress.** The app is built on branch `feat/stocksense-build`; the evidence-gated catalogue and reference stage open as the Day-1 gates pass (gate outcomes and evidence paths: [Runbook](#runbook)).
 
-**Planned stack:** Next.js 15 (App Router, React 19, TypeScript) · **shadcn/ui (new-york-v4 registry) over Radix UI primitives** · **Tailwind CSS v4** (CSS-first `@theme inline`, semantic OKLCH tokens, class dark mode) · Recharts via the shadcn chart wrapper · motion, vaul, sonner, cmdk, lucide-react. The design language — semantic tokens, motion vocabulary, the morphing single-composition flow, and the self-assembling decision receipt — is adopted from the studied designs of dub (AGPL — patterns and values only, no source copied), cal.com (MIT), and Tremor Raw / shadcn (Apache-2.0 / MIT, copy-in with headers); provenance and license discipline in [docs/DESIGN-ADR.md ADR-012](docs/DESIGN-ADR.md) and [docs/SPEC-UIUX.md §12–16](docs/SPEC-UIUX.md).
+**Stack:** Next.js 15 (App Router, React 19, TypeScript) · **shadcn/ui (new-york-v4 registry) over Radix UI primitives** · **Tailwind CSS v4** (CSS-first `@theme inline`, semantic OKLCH tokens, class dark mode) · Recharts via the shadcn chart wrapper · motion, vaul, sonner, cmdk, lucide-react. The design language — semantic tokens, motion vocabulary, the morphing single-composition flow, and the self-assembling decision receipt — is adopted from the studied designs of dub (AGPL — patterns and values only, no source copied), cal.com (MIT), and Tremor Raw / shadcn (Apache-2.0 / MIT, copy-in with headers); provenance and license discipline in [docs/DESIGN-ADR.md ADR-012](docs/DESIGN-ADR.md) and [docs/SPEC-UIUX.md §12–16](docs/SPEC-UIUX.md).
 
 **Design of record:** the StockSense design SPEC at `~/.local/handoffs/long-tail-hackathon/artifacts/long-tail-spec-stocksense.md` (evidence cutoff 2026-12-02), as refined by the deep review of 2026-12-04. The docs below are the authoritative, standalone expression of that design for this repository.
 
@@ -65,14 +65,14 @@ Behind that frozen path, the app ships a config-driven catalogue (default NVDA +
 
 ## Submission checklist
 
-Mapped to the track page's "What to submit" requirements, verbatim in intent. Status reflects the docs-only baseline.
+Mapped to the track page's "What to submit" requirements, verbatim in intent. Status reflects the implemented build on `feat/stocksense-build`; submission links flip at submission.
 
 | # | Requirement (from the track page) | Plan / status |
 |---|---|---|
 | 1 | A link to your live app or demo | **https://stocksense.rectorspace.com** — production deployment on Vercel Pro (custom domain on LABS-1; DNS via Cloudflare on rectorspace.com at deployment time); linked here on submission. **Brand assets** — logo (SVG wordmark + mark), favicon set, og-image — are demo-blocking deliverables produced before demo recording, per the [Brand assets section](docs/SPEC-UIUX.md) |
 | 2 | A public GitHub repo | This repository, made public at submission |
 | 3 | A demo video of up to 3 minutes (YouTube, Loom or X), viewable by anyone with the link | Recorded against the [storyboard](docs/SPEC-UIUX.md) (≤180s, voice/captions, explicit "no mainnet execution" statement); no splicing of failures into apparent successes |
-| 4 | README with setup steps | Added with the first runnable build; clean-checkout setup using only documented environment variables |
+| 4 | README with setup steps | Added — [Setup](#setup) (clean-checkout steps, verified against a fresh clone; env via documented variables only) |
 | 5 | An .env.example (no real keys) | Present — variable names and comments only; no values, no secrets, no Ondo key, no devnet setting |
 | 6 | A short "How CoinGecko API is used" section | Below, quantified |
 | 7 | A "How Solana is used" section | Below, concrete-first |
@@ -84,7 +84,7 @@ Mapped to the track page's "What to submit" requirements, verbatim in intent. St
 
 ---
 
-## How CoinGecko API is used (planned; quantified)
+## How CoinGecko API is used (quantified)
 
 CoinGecko is not a decoration — **preview is impossible without it**. Removing CoinGecko removes the product's ability to verify any route.
 
@@ -92,9 +92,9 @@ CoinGecko is not a decoration — **preview is impossible without it**. Removing
 - **Every-hop route verification (load-bearing):** every Jupiter `routePlan[].swapInfo.ammKey` is resolved through `/onchain/networks/solana/pools/{ammKey}` — pool address, token-mint identity/orientation, dex, and required non-negative fields (`reserve_in_usd`, `volume_usd.h24`, prices, balances, liquidity, `pool_created_at`). Missing/invalid fields or a mismatched hop blocks with the exact `CG_*` reason.
 - **Trade freshness (load-bearing):** `/onchain/networks/solana/pools/{pool}/trades` must show at least one non-anomalous NVDAx-side trade within 24 hours (by `block_timestamp`), or preview blocks with `CG_STALE_TRADE`.
 - **Context (never a reference price):** `/rwas/markets`, `/rwas/{id}/tickers`, and `/onchain/.../tokens/multi` provide tokenized-market context. RWA `tokenized_market_data` is the aggregated onchain tokenized market, **not** the NVDA spot price; 2% depth figures are context, never user-sized impact.
-- **Budget:** 14–22 calls per cold flow (12–18 base + one pool call per hop + one trade call per NVDAx-side pool), within the complimentary Analyst allowance (500,000 calls / 500 RPM, access ending 31 Dec 2026). Attribution appears wherever the data is shown.
+- **Budget (SPEC-BE §3.1):** 12–20 calls per asset per cold flow, two shared catalogue calls deduplicated, two-asset peak ≈ 26–42 — within the complimentary Analyst allowance (500,000 calls / 500 RPM, access ending 31 Dec 2026). Attribution appears wherever the data is shown.
 
-## How Solana is used (planned; concrete-first)
+## How Solana is used (concrete-first)
 
 - **Read-only mainnet verification:** Solana RPC `getAccountInfo` (jsonParsed) reads the NVDAx mint account — decimals, token program, mint/freeze authorities, and Token-2022 extensions: `pausableConfig.paused`, `transferHook.programId`, and `scaledUiAmountConfig` (raw vs displayed multiplier reconciliation). Onchain pause is authoritative over issuer market-status flags.
 - **Funded-taker preflight:** public-address checks of USDC ATA/balance and SOL for fees/rent (≤30s freshness) before any preview; private keys are never requested, stored, or accepted.
@@ -103,25 +103,48 @@ CoinGecko is not a decoration — **preview is impossible without it**. Removing
 
 ---
 
+## Setup
+
+From a clean checkout. Requirements: Node 26.14+ (`engines` caps `<27`) and pnpm 9.15.9 (`corepack enable` if needed).
+
+```bash
+git clone <repo-url> stocksense && cd stocksense
+pnpm install --frozen-lockfile
+cp .env.example .env   # documented variable names only; fill values you hold
+pnpm dev               # http://localhost:3000
+```
+
+- **Required to serve:** `COINGECKO_API_KEY`, `ALPACA_API_KEY_ID`, `ALPACA_API_SECRET_KEY`, `SOLANA_RPC_URL`, `SOLANA_CLUSTER` (exactly `mainnet-beta`), `REFERENCE_FEED` (exactly `alpaca_basic_iex`). Any other cluster or feed value is a configuration error — no devnet configuration exists.
+- **Optional — Upstash (`UPSTASH_REDIS_REST_URL` + `UPSTASH_REDIS_REST_TOKEN`, provided together):** without them the Jupiter keyless queue and the 24 h receipt/session store run on an in-memory backend scoped to the server process — identical budgets, spacing, and atomicity per process, but state is not shared across instances or restarts. This is also the mode tests and CI use.
+- **Optional — everything else:** `JUPITER_API_KEY` (keyless 30-rpm budget is the default), `REGION_POLICY` (defaults `proposed_no_gate`), `ASSET_CATALOGUE` (defaults `NVDA,TSLA`), the public taker addresses, `DIAGNOSTIC_SALT`.
+- **Offline demo/evidence mode:** `SDD_FIXTURES=1` swaps in the recorded-fixture dependency graph (NVDA ok path, a $500 unfunded-preview `FUNDED_TAKER_INSUFFICIENT` block, a TSLA `CG_STALE_TRADE` block). Dev/evidence only — never set in a deployment or CI run, and fixture data is never presented as live.
+- **Catalogue admission is evidence-gated** (SPEC-BE §2.3): a symbol renders in the switcher only when `evidence/catalogue/<symbol>/gate-result.json` records `pass: true` (bundled via the generated module; `pnpm gate:result --regenerate` refreshes it). While the Gate A re-roll is pending the admitted set is empty and flows answer `UNSUPPORTED_ASSET` honestly.
+- The app never requests, stores, or accepts private keys or seed phrases; the only wallet material in `.env` is public mainnet addresses.
+
+---
+
 ## Limitations (stated, not hidden)
 
-- **IEX-only reference.** Alpaca Basic provides IEX-only data — not the consolidated tape and not the official consolidated close. `lastClose` carries its actual source field (`dailyBar.c` or `prevDailyBar.c`) and Day-1-verified semantics; it is never labelled a regular-session close when it is an extended-hours-inclusive last trade.
+- **IEX-only reference.** Alpaca Basic provides IEX-only data — not the consolidated tape and not the official consolidated close. `lastClose` carries its actual source field (`dailyBar.c` or `prevDailyBar.c`); it is never labelled a regular-session close when it is an extended-hours-inclusive last trade. Gate C's semantics checkpoints run only inside their scheduled windows on trading days — the 2026-12-05 runs landed outside their windows (non-trading day; `evidence/day-1/gate-c-*-2026-12-05.json`) — and until an in-window run records `config/reference-semantics.json`, the reference stage answers `STALE_REFERENCE` rather than labelling an unverified close.
 - **NVDAon quote model.** Ondo's indicative price is not an executable quote (order-specific, ~30 seconds, proprietary spread); its pool prices are not reliable purchase prices. StockSense provides identity/terms only and links to the issuer app — no Ondo premium, impact, or preview.
 - **Unsigned-only flow.** Nobody can execute from the app in the hackathon build — for any catalogue asset, including TSLA. This is deliberate, not deferred lazily: a user-wallet-signed hand-off creates an acquisition path that would collapse the legal basis for the no-region-gate decision (xStocks unavailable in the US/UK/Canada/Australia; US judges must be able to run the demo without an acquisition suggestion). Signing is a production v1 promotion sequenced after region-gating design work (ADR-011/ADR-005).
-- **Funded demo taker.** The judge preview requires a RECTOR-controlled funded public mainnet address (USDC ≥ amount + buffer, plus SOL). Arbitrary unfunded wallets are not expected to work, and the app says so rather than simulating failures.
-- **Bounded catalogue.** The slice ships a config-driven catalogue with default `[NVDA, TSLA]` (ADR-011): each asset passes the same per-asset gate before catalogue-entry, and anything outside the catalogue blocks with `UNSUPPORTED_ASSET`. The broader catalogue (SPY, six variants, more issuers) is a named production phase, not scope creep.
+- **Funded demo taker.** The judge preview requires a RECTOR-controlled funded public mainnet address (USDC ≥ amount + buffer, plus SOL). The currently configured smoke taker is the public Solana incinerator address (permanent-zero), so the preflight records the honest `FUNDED_TAKER_INSUFFICIENT` block — actual balances, shortfall, slot, timestamp — instead of a fabricated pass (`evidence/day-1/gate-b-2026-12-05.json`); funding is deferred, not denied, and the gate re-runs when a funded address is supplied. Arbitrary unfunded wallets are not expected to work, and the app says so rather than simulating failures.
+- **Bounded catalogue.** The slice ships a config-driven catalogue with default `[NVDA, TSLA]` (ADR-011): each asset passes the same per-asset gate before catalogue-entry, and anything outside the catalogue blocks with `UNSUPPORTED_ASSET`. Admission is currently empty pending the Gate A route-coverage re-roll — the winning routes land on venues CoinGecko's onchain data has not indexed yet — so flows answer `UNSUPPORTED_ASSET` rather than running unverified. The broader catalogue (SPY, six variants, more issuers) is a named production phase, not scope creep.
 - **Session and region.** Sessions derive from the Alpaca calendar; if the calendar is unavailable, market state is unknown and preview blocks. Issuer terms are displayed prominently; no eligibility is ever claimed; no bypass is ever suggested.
 
 ---
 
-## Runbook (to be executed during the build)
+## Runbook
 
-1. **Day 1 — Gate A (route coverage):** with the Analyst key, verify canonical NVDAx/NVDAon identity, every-hop `pools/{ammKey}` resolution, and a non-anomalous NVDAx-side trade within 24h. Evidence committed under `evidence/day-1/`.
-2. **Day 1 — Gate B (funded smoke test):** with the RECTOR-approved funded mainnet address, verify the selected self-contained router, NVDAx transferHook simulation, Dflow/OKX behavior, and CoinGecko route coverage. Stop-and-fix on any failure; no unfunded fallback.
-3. **Day 1 — Gate C (reference semantics):** verify Alpaca latest-snapshot availability on Basic and `dailyBar.c` semantics at 16:30 ET and PRE_MARKET; record actual IEX hours; select and record `lastCloseSource`/`lastCloseSemantics`.
-4. **Before Day 7:** final funded demo taker supplied and funded by RECTOR; public-address disclosure approved.
-5. **Through 22 December:** balance-monitor the funded taker before every demo, recording, and judging session; top up only via RECTOR.
-6. **Before submission:** secret scan, attribution audit, queue/dedup audit, clean-checkout setup test, submission checklist verification (§ above), and the recorded ≤3-minute demo.
+Day-1 gate evidence lives under `evidence/day-1/`; per-asset catalogue records under `evidence/catalogue/<symbol>/` (`gate-result.json` + `manifest.json`). Gates run with lane credentials: `pnpm gate:a`, `pnpm gate:b`, `pnpm gate:c --checkpoint 1630|pre_market`, `pnpm gate:e`; `pnpm gate:result --regenerate` regenerates the bundled admission module from the evidence tree.
+
+1. **Gate A (route coverage) — re-roll pending.** Ran 2026-12-05 (`evidence/day-1/gate-a-2026-12-05.json`): identity resolution and the three-leg mint cross-check PASSED (recorded in `evidence/catalogue/nvda/manifest.json`); route coverage FAILED — the winning Jupiter routes landed on pools CoinGecko's onchain data has not indexed (404 via `pools/{ammKey}`). Under the standing bounded re-roll ruling (≤5 attempts per symbol, every attempt recorded, first all-indexed PASS commits, TSLA in the same pass), the re-entry is scheduled for Mon 2026-12-07; on PASS, `pnpm gate:result --regenerate` admits the assets.
+2. **Gate B (funded smoke) — honest no-funds record.** Ran 2026-12-05 (`evidence/day-1/gate-b-2026-12-05.json`) against the ruled public smoke address (the Solana incinerator): the preflight recorded `FUNDED_TAKER_INSUFFICIENT` with actual balances, shortfall, and slot — no unfunded fallback exists. Re-runs when a funded demo taker is supplied.
+3. **Gate C (reference semantics) — in-window run pending.** The 2026-12-05 checkpoint runs landed outside their windows (non-trading day; `evidence/day-1/gate-c-1630-2026-12-05.json`, `evidence/day-1/gate-c-pre_market-2026-12-05.json`). The in-window 1630/pre-market re-entry runs Mon 2026-12-07 and writes `config/reference-semantics.json`.
+4. **Reliability, e2e, and UI evidence:** `evidence/day-1/reliability-run-2026-12-06.json`, `evidence/day-1/e2e-run-2026-12-06.json`, UI sweeps under `evidence/ui/`, novice-test results template under `evidence/novice-test/` (protocol: `docs/testing/novice-test-protocol.md`; no results recorded yet).
+5. **Before Day 7:** final funded demo taker supplied and funded by RECTOR; public-address disclosure approved.
+6. **Through 22 December:** balance-monitor the funded taker before every demo, recording, and judging session; top up only via RECTOR.
+7. **Before submission:** secret scan, attribution audit, queue/dedup audit, clean-checkout setup test ([Setup](#setup)), submission checklist verification (§ above), and the recorded ≤3-minute demo.
 
 ---
 

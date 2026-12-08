@@ -6,7 +6,7 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 
 import { cn } from "cn";
 
-import { BlockedReceiptView } from "@/components/blocked/blocked-receipt-view";
+import { BlockedReceiptView, blockedCopyCtx } from "@/components/blocked/blocked-receipt-view";
 import { PreviewView } from "@/components/preview/preview-view";
 import { TermsDialog } from "@/components/terms/terms-dialog";
 import { StageSection } from "@/components/shell/stage-section";
@@ -424,7 +424,7 @@ export function PreviewScreen() {
             <PreviewSkeleton />
           ) : (
             <div className="flex h-full flex-col gap-4">
-              <BlockedReceiptView receipt={storedBlocked} ctx={{ ticker: selectedAsset }} />
+              <BlockedReceiptView receipt={storedBlocked} ctx={blockedCopyCtx(selectedAsset)} />
               <BlockedActions symbol={null} onStartOver={() => router.push(ENTRY_ROUTE)} />
             </div>
           )
@@ -465,7 +465,7 @@ export function PreviewScreen() {
                   <h2 className="text-lg font-semibold tracking-tight text-content-emphasis">
                     {UI_STRINGS.previewScreen.transactionHeading}
                   </h2>
-                  <PreviewView preview={preview} />
+                  <PreviewView preview={preview} ctx={blockedCopyCtx(selectedAsset)} />
                 </section>
                 {previewIsBlocked ? (
                   <BlockedActions

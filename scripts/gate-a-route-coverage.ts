@@ -26,7 +26,7 @@ import { GateHttpError, boundedBackoffFetch, checkpointNow, writeEvidence } from
 import type { BackoffOptions } from "./gates/lib";
 
 const JUDGE_ASSET = "NVDA";
-const DEFAULT_CATALOGUE = ["NVDA", "TSLA"];
+export const DEFAULT_CATALOGUE = ["NVDA", "TSLA"];
 const FRESHNESS_WINDOW_MS = 24 * 60 * 60 * 1000;
 const CG_PRO_BASE = "https://pro-api.coingecko.com/api/v3";
 const JUPITER_ORDER_BASE = "https://api.jup.ag/swap/v2";

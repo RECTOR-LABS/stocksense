@@ -84,6 +84,16 @@ export const UI_STRINGS = {
     "Several issuers can create tokens linked to the same stock. They are different assets with different prices and exit rules.",
   understandAsset: "Understand {ticker}",
 
+  /** Zero-admission empty state (SPEC-UIUX §14 Empty): the catalogue is
+   * configuration (SPEC-BE §2.3), and when nothing is admitted the
+   * switcher renders this honest, fail-closed moment — never a skeleton
+   * pretending a card is coming, never a fabricated card. */
+  catalogueEmpty: {
+    title: "No assets are ready to compare yet",
+    description:
+      "StockSense lists only assets whose evidence checks pass. None are admitted right now, so cards will appear here when one is.",
+  },
+
   /** Fixed control labels (SPEC-UIUX §4/§13). */
   compareQuote: "Compare quote",
   seeRisks: "See risks",
