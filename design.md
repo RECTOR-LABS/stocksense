@@ -197,7 +197,7 @@ different steps.
 |---|---|
 | Page | `bg-default` (white / pure black) |
 | **Panel** (every card) | `bg-default`, 1px `border-subtle`, 16px radius, 24px padding, **no shadow** |
-| **Ledger inset** (fact tables, logs, detail fields, integrity block) | `bg-subtle`, 1px `border-muted`, 10px radius, 16px padding — flat tint, not a card |
+| **Ledger inset** (fact tables, logs, detail fields, integrity block) | `bg-subtle`, 10px radius, 16px padding — a flat tint, not a card; **no border** (a `border-muted` hairline is the same value as the fill and would draw nothing) |
 | Banner | `bg-{hue}-subtle`, 10px radius, icon + text, no border |
 | Popover, dialog, command menu | `bg-default`, 1px `border-default`, `shadow-xl` — the only shadow in the system |
 | Drawer | `bg-default`, top hairline, visible grab handle (`4×48px`, `border-default`) |
@@ -229,10 +229,10 @@ reference value; "AA" marks an override.
 | `bg-inverted` | `oklch(0.21 0 0)` | `#181818` | `oklch(0.985 0 0)` | `#fafafa` | dub — the ink button, the seal |
 | `content-emphasis` | `oklch(0.21 0 0)` | `#181818` | `oklch(0.985 0 0)` | `#fafafa` | dub — headings, primary text |
 | `content-default` | `oklch(0.373 0 0)` | `#404040` | `oklch(0.871 0 0)` | `#d4d4d4` | dub — body |
-| `content-subtle` | `oklch(0.553 0 0)` | `#727272` | `oklch(0.708 0 0)` | `#a1a1a1` | dub — 4.8:1 on white; the lowest AA step |
+| `content-subtle` | `oklch(0.54 0 0)` | `#6f6f6f` | `oklch(0.708 0 0)` | `#a1a1a1` | **AA** (light) — the lowest step text may take; 5.1:1 on white, 4.6:1 on the ledger fill |
 | `content-muted` | `oklch(0.708 0 0)` | `#a1a1a1` | `oklch(0.444 0 0)` | `#535353` | dub — **disabled/decorative only** |
 | `content-inverted` | `oklch(1 0 0)` | `#ffffff` | `oklch(0 0 0)` | `#000000` | dub |
-| `border-muted` | `oklch(0.97 0 0)` | `#f5f5f5` | `oklch(0.253 0 0)` | `#222222` | dub — inset hairlines |
+| `border-muted` | `oklch(0.97 0 0)` | `#f5f5f5` | `oklch(0.253 0 0)` | `#222222` | dub — decorative hairline on `bg-default`/`bg-muted` only; same value as `bg-subtle` |
 | `border-subtle` | `oklch(0.923 0 0)` | `#e5e5e5` | `oklch(0.373 0 0)` | `#404040` | dub — panel hairlines |
 | `border-default` | `oklch(0.65 0 0)` | `#8f8f8f` | `oklch(0.49 0 0)` | `#606060` | **AA** — control boundaries, ≥3:1 |
 | `border-emphasis` | `oklch(0.55 0 0)` | `#717171` | `oklch(0.62 0 0)` | `#868686` | **AA** — focus ring, open state |
@@ -247,14 +247,18 @@ resolve to `--bg-default`; `--primary` to `--bg-inverted` with
 `--primary-foreground: var(--content-inverted)`; `--destructive` to
 `--error-emphasis`; `--accent` stays the neutral hover surface `var(--bg-muted)`.
 
-**Why.** The reference ladder is coherent, and its text steps pass AA
-(`content-subtle` is 4.8:1 on white; dark 8.1:1 on black). Its *border* steps do
-not: `border-default` is 1.48:1 and `border-emphasis` 2.59:1 on white, below the
-3:1 that WCAG 1.4.11 asks of control boundaries and focus indicators. WCAG AA in
-the default theme is binding, so those two keep today's AA-safe values and
-everything else takes the reference value. The non-advisory footer notice — a
-required, verbatim disclosure — currently renders in `content-muted` (2.6:1);
-it moves to `content-subtle`.
+**Why.** The reference ladder is coherent, and its text steps pass AA on the
+page (`content-subtle` is 4.8:1 on white; dark 8.1:1 on black). They stop
+passing on its own ledger fill: the reference `content-subtle` measures 4.39:1 on
+`bg-subtle`, where every fact-table label sits. Its *border* steps do not pass
+either: `border-default` is 1.48:1 and `border-emphasis` 2.59:1 on white, below
+the 3:1 that WCAG 1.4.11 asks of control boundaries and focus indicators. WCAG AA
+in the default theme is binding, so three tokens keep AA-safe overrides — the
+light `content-subtle` (one step darker, so it clears 4.5:1 on white, on
+`bg-muted`, and on `bg-subtle`) and both border steps — and everything else takes
+the reference value. The non-advisory footer notice — a required, verbatim
+disclosure — currently renders in `content-muted` (2.6:1); it moves to
+`content-subtle`.
 
 ### R7 — Status scale: five hues, four voices.
 
@@ -400,7 +404,7 @@ may be amended by the spec revamp. Only the visual columns are ruled here.
 | `analyzing` | Reference panel (summary sentence at reading size, session banner in `info`, ink premium pill, ledger inset) beside the form panel; category bar | Ink forward action | Amount field (40px), disclosures | `tabular-nums`; provider badges adjacent | content swap; bar segments settle |
 | `receipt` | Hero panel: banner(s), label, **mono headline**, ink premium pill, exposure sentence, composition bar, action row — beside the provenance panel with ledger inset and collapsed integrity | Ink: the preview action | Bordered, same size: terms, **"Do nothing"** | headline counts up; per-line source chips | the signature moment (§15) |
 | `preview` | Phase progress (ink indicator on an `bg-emphasis` track), preflight panel with facts ledger, decoded table (mono values), route hops accordion, simulation result; **the seal last** | Ink: the forward action; once decoded, "Start over" | Terms; back to flow | mono, `tabular-nums` | statement seals in last |
-| `stale` | Current stage + an `attention` banner above the numbers; values at 60% opacity with their timestamps | "Re-run analysis" takes the ink slot; the forward action is **disabled** | Refresh; terms | previous values, dimmed, never swapped | banner `slide-down-fade` |
+| `stale` | Current stage + an `attention` banner above the numbers; the values step down to `content-subtle` (a color step, never opacity) and keep their timestamps | "Re-run analysis" takes the ink slot; the forward action is **disabled** | Refresh; terms | previous values in `content-subtle`, never swapped | banner `slide-down-fade` |
 | `unavailable` (second-issuer branch) | **Same panel anatomy and entrance as the verified panel**: identity, a neutral "Quote unavailable" pill, the explanation at reading size; no error styling | Ink link to the issuer app — the only forward action | Terms; detail | **none** — no price, premium, or impact | same entrance as the verified panel |
 | `blocked` | The stage **becomes** one neutral panel: what failed (`h2`), why it matters, verbatim detail fields in a ledger inset, the observed-at line at AA contrast | Ink: the one safe next action | none that dismisses; terms where the stage allows | verbatim detail only | panel replaces the stage; no dismiss |
 
@@ -410,6 +414,18 @@ strip (`bg-inverted`, `content-inverted` text, 10px radius, reading size, 600),
 a lock icon, not interactive. It is the receipt's seal — the same
 black-and-white inversion as the ink button, which is why it reads as the end of
 the document rather than as a call to action.
+
+**Stale is a color step, never opacity.** Dimming with `opacity` blends ink into
+paper: at 60% the headline measures 2.30:1 and body text 2.18:1 in the default
+theme — below AA, and exactly the kind of failure an implementer is tempted to
+hide by disabling the contrast rule. Stale and expired values therefore render in
+`content-subtle` (5.1:1 light / 8.1:1 dark) on every surface, including the
+decoded transaction after expiry. Text that already sits in `content-subtle`
+stays there: the banner, the timestamps, and the disabled forward action carry
+the state, so nothing depends on the dimming. A disabled control's 50% opacity is
+fine — inactive components are exempt from WCAG 1.4.3. The two existing
+`opacity-60` assertions (`designed-states.test.tsx`, `use-expiry.test.tsx`)
+change with the behavior: they come to assert the `content-subtle` step.
 
 **Single-issuer state.** When no verified second issuer exists, the second column
 renders a **quiet panel**: the same panel box, an empty-state icon tile (64px,
@@ -500,17 +516,21 @@ The re-skin is content-neutral. None of the following changes:
 
 1. **Token contract** (`src/app/globals.test.ts`): the pinned table of §3/R6–R7
    in both themes; every `*-emphasis` ≥ 4.5:1 on its tint *and* on the default
-   background; `border-default` ≥ 3:1; `--radius` = 10px; no `--brand-text`,
+   background; `content-subtle` ≥ 4.5:1 on `bg-default`, `bg-muted`, and
+   `bg-subtle`; `border-default` ≥ 3:1; `--radius` = 10px; no `--brand-text`,
    `--brand-subtle`, or `border-inverted`.
 2. **Style guard** (extended `tests/e2e/viewport.spec.ts`): no `transition-all`,
    no raw palette utilities, no `bg-black` / `text-white` / hex literals and no
    `font-family` literals outside the token sheets; no `dark:` override for a
    semantic color.
 3. **Real-browser axe** on every route × every state of §4 at 360px and desktop,
-   in both themes: zero violations (jsdom cannot compute contrast; this can).
+   in both themes: zero violations with no rule disabled (jsdom cannot compute
+   contrast; a browser can — which is what would have caught opacity-dimmed
+   stale values).
 4. **Computed-style probes** for the tells that screenshots cannot assert
    deterministically: control radius 10px, control height 40px, page background,
-   panel border color, solid focus ring, theme flip under `.dark`.
+   panel border color, solid focus ring, theme flip under `.dark`, stale values
+   colored by token with no element `opacity`.
 5. **Per-state screenshots**, both themes, fixture-labelled where fixtures are
    shown — the review artifact for RECTOR.
 6. **Layout invariants** — no horizontal scroll at 360px; skeleton and loaded
