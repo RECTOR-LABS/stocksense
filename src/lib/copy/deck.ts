@@ -200,6 +200,7 @@ export const UI_STRINGS = {
       onchainValue: "onchain multiplier",
       quoteAgeMs: "quote age (ms)",
       lastGoodUpdate: "last good update",
+      referenceReason: "why the reference is unavailable",
     },
   },
 
