@@ -61,7 +61,7 @@ async function freshReceipt(world: World): Promise<Receipt> {
 /** Deck contract: explanation is whatFailed + whyItMatters, next action verbatim. */
 function expectDeckCopy(blocked: BlockedReceipt, substituted = false): void {
   const deck = COPY_DECK[blocked.reason];
-  const substitute = (text: string) => (substituted ? text.replaceAll("{variant}", "NVDAx") : text);
+  const substitute = (text: string) => (substituted ? text.replaceAll("{variant}", "nvdax") : text);
   expect(blocked.explanation).toBe(substitute(`${deck.whatFailed} ${deck.whyItMatters}`));
   expect(blocked.safeNextAction).toBe(substitute(deck.safeNextAction));
   expect(blocked.explanation).not.toMatch(/\{[a-z-]+\}/);
@@ -164,7 +164,7 @@ describe("receipt flow — stub-condition table", () => {
     );
     expect(blocked.reason).toBe("ONCHAIN_PAUSED");
     expect(blocked.explanation).toBe(
-      "Transfers of NVDAx are paused onchain right now. Even a valid quote cannot execute while the pause is active.",
+      "Transfers of nvdax are paused onchain right now. Even a valid quote cannot execute while the pause is active.",
     );
     expectDeckCopy(blocked, true);
   });
@@ -248,7 +248,7 @@ describe("receipt flow — stub-condition table", () => {
     );
     expect(blocked.reason).toBe("CG_STALE_TRADE");
     expect(blocked.explanation).toBe(
-      "No verified NVDAx trade in the last 24 hours on the route's pool. Without recent trading evidence, the quoted price cannot be trusted.",
+      "No verified nvdax trade in the last 24 hours on the route's pool. Without recent trading evidence, the quoted price cannot be trusted.",
     );
     expectDeckCopy(blocked, true);
   });
@@ -287,6 +287,21 @@ describe("receipt flow — success rows", () => {
     await expect(loadReceipt(world.deps.kv, receipt.receiptId)).resolves.toEqual(receipt);
   });
 
+  it("feeds the real lowercase CoinGecko symbol and the pipeline passes it unchanged to the xstocks client", async () => {
+    // Fixture-reality pin (xstocks 503 root cause): CoinGecko's token.symbol
+    // is lower-case at runtime, so the fake world feeds "nvdax"; the pipeline
+    // passes the raw symbol into the xstocks client unchanged, and the
+    // client's boundary normalization (xstocks.test.ts pin) is what sends
+    // the case-sensitive /public/assets/NVDAx/... request.
+    const world = makeWorld();
+    serveDefaultOrders(world, NVDAX_MINT);
+    const receipt = expectOk(await runReceiptFlow(world.deps, { asset: "NVDA", amountUsd: 100 }));
+
+    expect(receipt.variant.rawSymbol).toBe("nvdax");
+    expect(world.xstocksCalls.length).toBeGreaterThan(0);
+    expect(world.xstocksCalls.every((symbol) => symbol === "nvdax")).toBe(true);
+  });
+
   it("exactly one comparison /order and the pinned $25 quote run, never a taker order", async () => {
     const world = makeWorld();
     serveDefaultOrders(world, NVDAX_MINT);
@@ -303,7 +318,7 @@ describe("receipt flow — success rows", () => {
     const receipt = expectOk(await runReceiptFlow(world.deps, { asset: "TSLA", amountUsd: 100 }));
     expect(receipt.variant.underlying.symbol).toBe("TSLA");
     expect(receipt.variant.mint).toBe(TSLAX_MINT);
-    expect(receipt.variant.rawSymbol).toBe("TSLAx");
+    expect(receipt.variant.rawSymbol).toBe("tslax");
     expect(receipt.premium.totalCashOutlay.value).toBe(101.6);
     expect(receipt.premium.allInBuyPremiumPct.value).toBe(1.6);
     expect(receipt.routeHops[0]!.outputMint).toBe(TSLAX_MINT);
@@ -573,7 +588,7 @@ describe("preview flow — stub-condition table", () => {
     const blocked = expectBlocked(expectFound(result).response);
     expect(blocked.reason).toBe("ONCHAIN_PAUSED");
     expect(blocked.explanation).toBe(
-      "Transfers of NVDAx are paused onchain right now. Even a valid quote cannot execute while the pause is active.",
+      "Transfers of nvdax are paused onchain right now. Even a valid quote cannot execute while the pause is active.",
     );
     expectDeckCopy(blocked, true);
     expect(world.orderCalls.filter((url) => url.includes("taker="))).toHaveLength(0);

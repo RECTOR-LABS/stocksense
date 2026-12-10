@@ -112,6 +112,25 @@ describe("createXstocksClient ss-20 request contract", () => {
     expect(new URL(url).searchParams.get("network")).toBeNull();
   });
 
+  it("normalizes raw CoinGecko symbol casing at the boundary (nvdax in, NVDAx out)", async () => {
+    // The 503 root cause pin: CoinGecko's token.symbol is lower-case
+    // ("nvdax", identity.test.ts), the xstocks paths are case-sensitive
+    // TICKER + lower-case x. Every method must request the upper-cased
+    // symbol, and the issuer-status echo must match the normalized form.
+    const fetchStub = fixtureFetch(ALL_ROUTES);
+    const client = makeClient(fetchStub);
+
+    await client.getMultiplier("nvdax");
+    await client.getMultiplierHistory("nvdax");
+    const status = await client.getIssuerStatus("nvdax");
+
+    const urls = calledUrls(fetchStub);
+    expect(urls[0]).toBe(`${BASE}/public/assets/NVDAx/multiplier?network=Solana`);
+    expect(urls[1]).toBe(`${BASE}/public/assets/NVDAx/multiplier/history?network=Solana`);
+    expect(urls[2]).toBe(`${BASE}/public/system/status/NVDAx`);
+    expect(status.isMarketTradingHalted).toBe(false);
+  });
+
   it("getMultiplier fails closed on a 404 instead of resolving a bare null", async () => {
     const fetchStub = fixtureFetch({ "/multiplier": { status: 404 } });
     const client = makeClient(fetchStub);
