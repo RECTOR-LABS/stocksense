@@ -10,8 +10,8 @@
  * failures stay transport: CoinGecko and Alpaca outages map to the 200
  * domain blocks `CG_PROVIDER_UNAVAILABLE` / `SESSION_UNKNOWN`; xstocks,
  * Solana RPC and Jupiter outages throw `TransportUnavailableError` and the
- * handler answers 503 `{ provider }` (Jupiter queue double-refusal adds
- * `retryAfterMs`). Composes over the Task 25 deterministic composer and
+ * handler answers 503 `{ provider, status, errorClass }` (Jupiter queue
+ * double-refusal adds `retryAfterMs`). Composes over the Task 25 deterministic composer and
  * stores receipts under the 24h TTL; the preview flow re-verifies every
  * gate against fresh reads before requesting the taker order — no gate
  * failure ever reaches a Jupiter taker request (SPEC-BE §7 ordering).
@@ -74,14 +74,20 @@ import type { SupportedAsset } from "../config/evidence.generated";
 
 /**
  * Transport failure of a provider whose outage is never a domain block:
- * xstocks, Solana RPC and Jupiter. The handler maps it to 503 `{ provider }`
- * (plus `retryAfterMs` for a Jupiter queue double-refusal).
+ * xstocks, Solana RPC and Jupiter. The handler maps it to 503
+ * `{ provider, status, errorClass }` (plus `retryAfterMs` for a Jupiter
+ * queue double-refusal); `status` mirrors the upstream HTTP status (0 when
+ * no exchange happened) and `errorClass` is "non_2xx" or "transport".
  */
 export class TransportUnavailableError extends Error {
   readonly provider: string;
   readonly retryAfterMs?: number;
+  /** Upstream HTTP status; 0 when no HTTP exchange happened (transport failure). */
+  readonly status: number;
+  /** Coarse class: "non_2xx" for a completed failing exchange, "transport" otherwise. */
+  readonly errorClass: "non_2xx" | "transport";
 
-  constructor(provider: string, retryAfterMs?: number) {
+  constructor(provider: string, retryAfterMs?: number, upstreamStatus?: number) {
     super(
       retryAfterMs === undefined
         ? `provider ${provider} is unavailable`
@@ -90,6 +96,8 @@ export class TransportUnavailableError extends Error {
     this.name = "TransportUnavailableError";
     this.provider = provider;
     this.retryAfterMs = retryAfterMs;
+    this.status = upstreamStatus ?? 0;
+    this.errorClass = this.status === 0 ? "transport" : "non_2xx";
   }
 }
 
@@ -174,7 +182,7 @@ function blockedReceipt(stage: StageBlocked, values: CopyValues, nowMs: number):
 /** Wraps a provider outage as transport for the providers that answer 503. */
 function toTransportError(err: unknown, provider: string): TransportUnavailableError {
   if (err instanceof ProviderUnavailableError) {
-    return new TransportUnavailableError(provider);
+    return new TransportUnavailableError(provider, undefined, err.status);
   }
   // Not a recognized transport shape: propagate loudly (a bug, not an outage).
   throw err;
@@ -374,7 +382,7 @@ function quoteTransportError(
   transport: ProviderUnavailableError | { provider: "jupiter"; retryAfterMs: number },
 ): TransportUnavailableError {
   if (transport instanceof ProviderUnavailableError) {
-    return new TransportUnavailableError("jupiter");
+    return new TransportUnavailableError("jupiter", undefined, transport.status);
   }
   return new TransportUnavailableError("jupiter", transport.retryAfterMs);
 }
@@ -971,9 +979,12 @@ function jsonResponse(body: unknown, status: number): Response {
 function transportResponse(err: unknown): Response {
   if (err instanceof TransportUnavailableError) {
     return jsonResponse(
-      err.retryAfterMs === undefined
-        ? { provider: err.provider }
-        : { provider: err.provider, retryAfterMs: err.retryAfterMs },
+      {
+        provider: err.provider,
+        status: err.status,
+        errorClass: err.errorClass,
+        ...(err.retryAfterMs === undefined ? {} : { retryAfterMs: err.retryAfterMs }),
+      },
       503,
     );
   }
@@ -983,7 +994,7 @@ function transportResponse(err: unknown): Response {
 /**
  * `GET /api/receipt?asset=&amountUsd=&side=buy[&taker=]` (SPEC-BE §6.1):
  * domain failures are 200 `BlockedReceipt`s; xstocks/solana_rpc/jupiter
- * outages are 503 `{ provider }`.
+ * outages are 503 `{ provider, status, errorClass }`.
  */
 export async function handleReceiptRequest(
   request: Request,

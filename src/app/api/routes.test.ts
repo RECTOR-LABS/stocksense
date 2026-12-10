@@ -30,6 +30,8 @@ import { loadReceipt } from "../../lib/store/receipt-store";
 const ErrorResponse = z.object({ error: z.string() });
 const TransportErrorResponse = z.object({
   provider: z.string(),
+  status: z.number(),
+  errorClass: z.enum(["non_2xx", "transport"]),
   retryAfterMs: z.number().optional(),
 });
 
@@ -137,7 +139,11 @@ describe("GET /api/receipt — response mapping", () => {
       world.deps,
     );
     expect(res.status).toBe(503);
-    expect(TransportErrorResponse.parse(await res.json())).toEqual({ provider: "solana_rpc" });
+    expect(TransportErrorResponse.parse(await res.json())).toEqual({
+      provider: "solana_rpc",
+      status: 503,
+      errorClass: "non_2xx",
+    });
   });
 
   it("maps an xstocks transport outage to 503 naming the provider", async () => {
@@ -148,7 +154,41 @@ describe("GET /api/receipt — response mapping", () => {
       world.deps,
     );
     expect(res.status).toBe(503);
-    expect(TransportErrorResponse.parse(await res.json())).toEqual({ provider: "xstocks" });
+    expect(TransportErrorResponse.parse(await res.json())).toEqual({
+      provider: "xstocks",
+      status: 503,
+      errorClass: "non_2xx",
+    });
+  });
+
+  it("carries a non-503 upstream status through the 503 detail", async () => {
+    const world = makeWorld();
+    world.state.xstocks.failWith = new ProviderUnavailableError(403, "forbidden");
+    const res = await handleReceiptRequest(
+      receiptRequest("asset=NVDA&amountUsd=100&side=buy"),
+      world.deps,
+    );
+    expect(res.status).toBe(503);
+    expect(TransportErrorResponse.parse(await res.json())).toEqual({
+      provider: "xstocks",
+      status: 403,
+      errorClass: "non_2xx",
+    });
+  });
+
+  it("classifies a raw transport failure (no HTTP exchange) as status 0", async () => {
+    const world = makeWorld();
+    world.state.xstocks.failWith = new ProviderUnavailableError(0, "socket hung up");
+    const res = await handleReceiptRequest(
+      receiptRequest("asset=NVDA&amountUsd=100&side=buy"),
+      world.deps,
+    );
+    expect(res.status).toBe(503);
+    expect(TransportErrorResponse.parse(await res.json())).toEqual({
+      provider: "xstocks",
+      status: 0,
+      errorClass: "transport",
+    });
   });
 
   it("maps a jupiter transport outage to 503 naming jupiter", async () => {
@@ -160,7 +200,11 @@ describe("GET /api/receipt — response mapping", () => {
       world.deps,
     );
     expect(res.status).toBe(503);
-    expect(TransportErrorResponse.parse(await res.json())).toEqual({ provider: "jupiter" });
+    expect(TransportErrorResponse.parse(await res.json())).toEqual({
+      provider: "jupiter",
+      status: 503,
+      errorClass: "non_2xx",
+    });
   });
 
   it("maps a jupiter queue double-refusal to 503 with retryAfterMs", async () => {
@@ -177,6 +221,8 @@ describe("GET /api/receipt — response mapping", () => {
     expect(res.status).toBe(503);
     expect(TransportErrorResponse.parse(await res.json())).toEqual({
       provider: "jupiter",
+      status: 0,
+      errorClass: "transport",
       retryAfterMs: 5,
     });
   });

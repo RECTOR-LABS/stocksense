@@ -320,7 +320,10 @@ async function fetchOrderBody(
   } catch (err) {
     return {
       ok: false,
-      transport: new ProviderUnavailableError(0, err instanceof Error ? err.message : String(err)),
+      transport:
+        err instanceof ProviderUnavailableError
+          ? err
+          : new ProviderUnavailableError(0, err instanceof Error ? err.message : String(err)),
     };
   }
   if (!res.ok) {
