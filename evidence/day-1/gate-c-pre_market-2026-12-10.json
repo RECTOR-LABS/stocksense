@@ -1,0 +1,61 @@
+{
+  "gate": "C",
+  "description": "Alpaca snapshot semantics — SPEC-BE §8 Gate C (snapshot availability on Basic/IEX, latestQuote bid/ask zero-ness, IEX quote hours, dailyBar.c last-close classification)",
+  "mode": "live",
+  "ranAt": {
+    "nowUtc": "2026-12-10T09:46:02.155Z",
+    "nowEt": "2026-12-10T04:46:02-05:00"
+  },
+  "evaluationClock": "wall clock",
+  "checkpoint": "pre_market",
+  "judgeSymbol": "NVDA",
+  "feed": "feed=iex (Alpaca Basic plan serves IEX data)",
+  "pass": false,
+  "calendarRange": {
+    "start": "2026-11-19",
+    "end": "2026-12-24",
+    "rows": 25,
+    "earlyCloses": [
+      "2026-11-19 close 16:00 ET",
+      "2026-11-20 close 16:00 ET",
+      "2026-11-23 close 16:00 ET",
+      "2026-11-24 close 16:00 ET",
+      "2026-11-25 close 16:00 ET",
+      "2026-11-27 close 13:00 ET",
+      "2026-11-30 close 16:00 ET",
+      "2026-12-01 close 16:00 ET",
+      "2026-12-02 close 16:00 ET",
+      "2026-12-03 close 16:00 ET",
+      "2026-12-04 close 16:00 ET",
+      "2026-12-07 close 16:00 ET",
+      "2026-12-08 close 16:00 ET",
+      "2026-12-09 close 16:00 ET",
+      "2026-12-10 close 16:00 ET",
+      "2026-12-11 close 16:00 ET",
+      "2026-12-14 close 16:00 ET",
+      "2026-12-15 close 16:00 ET",
+      "2026-12-16 close 16:00 ET",
+      "2026-12-17 close 16:00 ET",
+      "2026-12-18 close 16:00 ET",
+      "2026-12-21 close 16:00 ET",
+      "2026-12-22 close 16:00 ET",
+      "2026-12-23 close 16:00 ET",
+      "2026-12-24 close 13:00 ET"
+    ]
+  },
+  "clock": {
+    "timestamp": "2026-12-10T04:46:02.987416778-05:00",
+    "isOpen": false,
+    "nextOpen": "2026-12-10T09:30:00-05:00",
+    "nextClose": "2026-12-10T16:00:00-05:00"
+  },
+  "checkpointWindow": {
+    "startEt": "04:00:00",
+    "endEt": "09:30:00"
+  },
+  "wallClockEt": {
+    "date": "2026-12-10",
+    "time": "04:46:02"
+  },
+  "resolution": "ambiguous reference session — the pre_market reference bar is dated 2026-12-08 ET, expected 2026-12-09 per the calendar; stop instead of recording a stale close"
+}
