@@ -108,8 +108,8 @@ describe("BlockedReceiptView verbatim detail fields", () => {
     expect(screen.getByText("10523440")).toBeInTheDocument();
   });
 
-  it("renders both multiplier values for MULTIPLIER_CONFLICT", () => {
-    render(
+  it("renders both multiplier values for MULTIPLIER_CONFLICT, each with its provider badge adjacent", () => {
+    const renderResult = render(
       <BlockedReceiptView
         receipt={
           blockedReceipt("MULTIPLIER_CONFLICT", {
@@ -120,9 +120,49 @@ describe("BlockedReceiptView verbatim detail fields", () => {
         ctx={CTX}
       />,
     );
-
     expect(screen.getByText("0.0100000000")).toBeInTheDocument();
     expect(screen.getByText("4")).toBeInTheDocument();
+
+    // SPEC-UIUX §7: both values are provider-derived numbers — xStocks for
+    // the API multiplier, Solana RPC for the onchain scaled-UI multiplier.
+    const { container } = renderResult;
+    const badges = [...container.querySelectorAll('[data-slot="data-source-badge"]')];
+    expect(badges).toHaveLength(2);
+    expect(badges[0]).toHaveAttribute("data-provider", "xstocks");
+    expect(badges[1]).toHaveAttribute("data-provider", "solana");
+  });
+
+  it("scan: every provider-derived detail number on the conflict view carries its badge adjacent", () => {
+    const { container } = render(
+      <BlockedReceiptView
+        receipt={
+          blockedReceipt("MULTIPLIER_CONFLICT", {
+            apiValue: "1.0028200945446666",
+            onchainValue: "1.001701196801074",
+            sources: [
+              "public/assets/NVDAx/multiplier?network=Solana",
+              "getAccountInfo(mint, jsonParsed)",
+            ],
+          })
+        }
+        ctx={CTX}
+      />,
+    );
+
+    // Scan contract (SPEC-UIUX §7): each badged detail value renders inside
+    // the same dd as its badge — no provider-derived number without one.
+    const badged = container.querySelectorAll("dd[data-has-badge]");
+    expect(badged).toHaveLength(2);
+    for (const dd of badged) {
+      expect(dd.querySelector('[data-slot="data-source-badge"]')).not.toBeNull();
+    }
+
+    // Redaction invariant: rendered provenance endpoints carry no query
+    // strings, and the real symbol rides the path segment.
+    const dl = container.querySelector("dl")!;
+    expect(dl.textContent).toContain("public/assets/NVDAx/multiplier");
+    expect(dl.textContent).not.toContain("network=Solana");
+    expect(dl.textContent).not.toContain("unknown");
   });
 
   it("renders STALE_REFERENCE's detail.reference as the last close with the IEX-only label, not as a dumped object", () => {
