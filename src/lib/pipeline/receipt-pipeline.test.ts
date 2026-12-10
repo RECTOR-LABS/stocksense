@@ -287,7 +287,7 @@ describe("receipt flow — success rows", () => {
     await expect(loadReceipt(world.deps.kv, receipt.receiptId)).resolves.toEqual(receipt);
   });
 
-  it("feeds the real lowercase CoinGecko symbol and the pipeline still requests NVDAx from xstocks", async () => {
+  it("feeds the real lowercase CoinGecko symbol and the pipeline passes it unchanged to the xstocks client", async () => {
     // Fixture-reality pin (xstocks 503 root cause): CoinGecko's token.symbol
     // is lower-case at runtime, so the fake world feeds "nvdax"; the pipeline
     // passes the raw symbol into the xstocks client unchanged, and the
