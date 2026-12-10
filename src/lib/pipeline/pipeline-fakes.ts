@@ -385,7 +385,7 @@ export interface FakeXstocksConfig {
   status: XstocksIssuerStatus;
 }
 
-function fakeXstocks(config: FakeXstocksConfig): XstocksClient {
+function fakeXstocks(config: FakeXstocksConfig, calls: string[]): XstocksClient {
   // Built per call so a test can retarget `config.multiplier` (the
   // MULTIPLIER_CONFLICT row) after the world was constructed.
   const multiplier = (): XstocksMultiplier => ({
@@ -396,15 +396,18 @@ function fakeXstocks(config: FakeXstocksConfig): XstocksClient {
   });
   const history = (): XstocksMultiplierHistoryRow[] => [];
   return {
-    getMultiplier: async () => {
+    getMultiplier: async (symbol) => {
+      calls.push(symbol);
       if (config.failWith) throw config.failWith;
       return multiplier();
     },
-    getMultiplierHistory: async () => {
+    getMultiplierHistory: async (symbol) => {
+      calls.push(symbol);
       if (config.failWith) throw config.failWith;
       return history();
     },
-    getIssuerStatus: async () => {
+    getIssuerStatus: async (symbol) => {
+      calls.push(symbol);
       if (config.failWith) throw config.failWith;
       return config.status;
     },
@@ -528,6 +531,8 @@ export interface World {
   deps: PipelineDeps;
   /** Every Jupiter URL the fake fetch served, in order. */
   orderCalls: string[];
+  /** Every symbol the fake xstocks client was called with, in order. */
+  xstocksCalls: string[];
 }
 
 export interface WorldOptions {
@@ -572,7 +577,9 @@ export function makeWorld(options: WorldOptions = {}): World {
           ? [
               {
                 id: "tesla-xstocks",
-                symbol: "TSLAx",
+                // Real CoinGecko token.symbol casing (identity.test.ts pin):
+                // lower-case. The xstocks provider boundary re-cases it.
+                symbol: "tslax",
                 mint: TSLAX_MINT,
                 issuerId: "xstocks-ecosystem",
               },
@@ -580,7 +587,7 @@ export function makeWorld(options: WorldOptions = {}): World {
           : [
               {
                 id: "nvidia-xstocks",
-                symbol: "NVDAx",
+                symbol: "nvdax",
                 mint: NVDAX_MINT,
                 issuerId: "xstocks-ecosystem",
               },
@@ -639,6 +646,7 @@ export function makeWorld(options: WorldOptions = {}): World {
   };
 
   const orderCalls: string[] = [];
+  const xstocksCalls: string[] = [];
   const fetchImpl: typeof fetch = async (input) => {
     const url = String(input);
     orderCalls.push(url);
@@ -677,7 +685,7 @@ export function makeWorld(options: WorldOptions = {}): World {
     kv,
     cg: fakeCg(state.cg),
     alpaca: fakeAlpaca(state.alpaca),
-    xstocks: fakeXstocks(state.xstocks),
+    xstocks: fakeXstocks(state.xstocks, xstocksCalls),
     solana: fakeSolana(state.solana),
     queue,
     now: () => nowMs,
@@ -690,7 +698,7 @@ export function makeWorld(options: WorldOptions = {}): World {
     fetchImpl,
   };
 
-  return { state, deps, orderCalls };
+  return { state, deps, orderCalls, xstocksCalls };
 }
 
 /** Serves the default comparison + $25 orders and a taker order as configured. */

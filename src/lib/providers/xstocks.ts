@@ -116,6 +116,20 @@ function decimalString(raw: number): string {
   return String(raw);
 }
 
+/**
+ * xStocks asset paths are case-sensitive: the ticker in upper case plus a
+ * lower-case `x` suffix (`NVDAx`, `TSLAx`). CoinGecko's `token.symbol` for
+ * the same asset is lower-case (`nvdax`, pinned in identity.test.ts), so
+ * symbols arriving from `identity.xstocks.rawSymbol` must be re-cased here —
+ * the provider boundary owns casing and `identity.rawSymbol` stays the
+ * untouched CoinGecko fact of record. The rule maps every catalogued
+ * tokenized-stock symbol (`nvda` → `NVDAx`, `tsla` → `TSLAx`) and is
+ * idempotent on already-correct input (`NVDAx` → `NVDAx`).
+ */
+function normalizeSymbol(symbol: string): string {
+  return `${symbol.replace(/x$/i, "").toUpperCase()}x`;
+}
+
 function toUtcIso(raw: string): string {
   const ms = Date.parse(raw);
   if (!Number.isFinite(ms)) throw new Error(`unparsable xstocks timestamp: ${raw}`);
@@ -171,12 +185,14 @@ export function createXstocksClient(opts: XstocksClientOptions = {}): XstocksCli
   };
 
   return {
-    getMultiplier: async (symbol) => {
+    getMultiplier: async (rawSymbol) => {
+      const symbol = normalizeSymbol(rawSymbol);
       const url = `${base}/public/assets/${encodeURIComponent(symbol)}/multiplier?network=${NETWORK_SOLANA}`;
       const raw = await parseBody(RawMultiplierSchema, url, "multiplier");
       return toMultiplier(raw);
     },
-    getMultiplierHistory: async (symbol) => {
+    getMultiplierHistory: async (rawSymbol) => {
+      const symbol = normalizeSymbol(rawSymbol);
       const url = `${base}/public/assets/${encodeURIComponent(symbol)}/multiplier/history?network=${NETWORK_SOLANA}`;
       const raw = await parseBody(RawMultiplierHistorySchema, url, "multiplier history");
       return raw.nodes.map((node) => ({
@@ -186,7 +202,8 @@ export function createXstocksClient(opts: XstocksClientOptions = {}): XstocksCli
         activationDateTime: toUtcIso(node.activationDateTime),
       }));
     },
-    getIssuerStatus: async (symbol) => {
+    getIssuerStatus: async (rawSymbol) => {
+      const symbol = normalizeSymbol(rawSymbol);
       const url = `${base}/public/system/status/${encodeURIComponent(symbol)}`;
       const raw = await parseBody(RawIssuerStatusSchema, url, "issuer status");
       if (raw.symbol !== symbol) {
