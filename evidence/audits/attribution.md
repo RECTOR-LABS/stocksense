@@ -23,3 +23,15 @@
 
 - Screenshots `docs/screens/01-compare-quote-unavailable.png` and `02-funded-taker-preflight.png` (Task 53 harness): checked for badge adjacency — see appended live check below.
 - Live production UI (`stocksense.rectorspace.com`) during/after the ten-run block: badge `data-provider` markers present on the compare and receipt surfaces (live check appended after the Phase A block; market-gated — REGULAR session only).
+
+### §3 live-UI confirmation — appended 2026-12-10 after the Phase A ten-run block
+
+**Observed state: NOT CONFIRMED this window — no provider-derived number rendered on any live surface, so no badge was observable.**
+
+- Live production (`stocksense.rectorspace.com/compare`, omp Chromium, ~14:29–14:36Z, REGULAR session): every observed state was fail-closed.
+  - Pre-open (14:28–14:30Z): `STALE_REFERENCE` blocked state — quote age (ms) / last good update / reference reason only; no provider-derived price, premium, or quote number rendered → no `<DataSourceBadge>` present or required by SPEC-UIUX §7 (badges attach to provider-derived numbers).
+  - After xstocks 503s began (14:30:41Z, runs 3–10 of the block): transport-unavailable state ("The request did not go through") — no numbers rendered at all.
+- Receipt surface: no receipts exist for this block (no run produced a receipt id; store keyspace empty, see `evidence/audits/queue-dedup-2026-12-10.md`), so the receipt provenance-table chip path could not be observed live.
+- Screenshot of the observed blocked compare surface: `evidence/day-1/t60a-live-compare-2026-12-10.png`.
+- `data-provider` DOM markers counted on `/compare` during these states: **0** (consistent with §7 — the contract requires badges adjacent to rendered provider-derived numbers; none were rendered).
+- Verdict: attribution remains **PASS at code + test level** (§2, 23 component tests). Live-UI confirmation is **deferred, not passed**: it requires a window where a comparison actually renders provider-derived numbers. Must be re-observed on a healthy run (e.g. after the xstocks upstream recovers) before demo-video/recording gates rely on it.
