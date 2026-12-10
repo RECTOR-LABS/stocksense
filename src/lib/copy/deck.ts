@@ -201,6 +201,7 @@ export const UI_STRINGS = {
       quoteAgeMs: "quote age (ms)",
       lastGoodUpdate: "last good update",
       sources: "provenance endpoints",
+      referenceReason: "why the reference is unavailable",
     },
   },
 

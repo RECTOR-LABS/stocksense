@@ -334,7 +334,7 @@ describe("runReliability — orchestration over the real handlers", () => {
 
   it("fails honestly when every flow is blocked (closed-market shape) and skips the preview", async () => {
     const stale = blockedBody("STALE_REFERENCE", {
-      referenceReason: "reference semantics config is missing or has no verified checkpoint",
+      referenceReason: "the verified reference-price checkpoint for this session is not available",
     });
     const unsupported = blockedBody("UNSUPPORTED_ASSET", { alternatives: ["NVDA", "TSLA"] });
     const canned: typeof fetch = async (input) => {

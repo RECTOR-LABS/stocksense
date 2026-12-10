@@ -186,6 +186,7 @@ describe("BlockedReceiptView verbatim detail fields", () => {
 
     expect(screen.getByText(UI_STRINGS.lastCloseLabel)).toBeInTheDocument();
     expect(screen.getByText("180.25")).toBeInTheDocument();
+    expect(screen.getByText(UI_STRINGS.blockedView.detailLabels.referenceReason)).toBeInTheDocument();
     expect(screen.getByText("no daily bar matches the Day-1 verified session for this symbol")).toBeInTheDocument();
     expect(screen.queryByText(/mid/)).not.toBeInTheDocument();
   });

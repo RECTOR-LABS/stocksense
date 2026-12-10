@@ -238,9 +238,12 @@ export async function buildReferenceSnapshot(
   });
 
   if (semanticsIncomplete) {
+    // Novice-first register (T57 audit F2): this string renders verbatim on
+    // the blocked screen, so it must read as an honest state, not an
+    // internal config diagnostic.
     return staleReference({
       referenceReason:
-        "reference semantics config is missing or has no verified checkpoint for this session",
+        "the verified reference-price checkpoint for this session is not available",
     });
   }
 
