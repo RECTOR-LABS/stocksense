@@ -260,6 +260,25 @@ it("renders a blocked receipt without alternatives for a non-catalogue block", (
   expect(container.querySelectorAll('[data-slot="issuer-card"]')).toHaveLength(0);
 });
 
+it("re-runs the receipt flow from the blocked view's safe next action", async () => {
+  const fetchSpy = stubFetch(200, PROVIDER_DOWN);
+  useShellStore.getState().setReceipt(PROVIDER_DOWN);
+  const user = userEvent.setup();
+  render(<CompareScreen assets={[NVDA, TSLA]} secondIssuers={{ NVDA: ONDO }} />);
+
+  // The blocked view's one safe next action is wired to `useReceipt`'s
+  // refresh: the click issues a fresh /api/receipt call for this flow.
+  await user.click(
+    screen.getByRole("button", {
+      name: COPY_DECK.CG_PROVIDER_UNAVAILABLE.safeNextAction,
+    }),
+  );
+  await waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(2));
+  expect(fetchSpy.mock.calls[1]?.[0]).toBe(
+    "/api/receipt?asset=NVDA&amountUsd=100&side=buy",
+  );
+});
+
 it("copies the full mint to the clipboard from the mint copy control", async () => {
   // The user-event stub clipboard records what the control writes.
   const user = userEvent.setup({ writeToClipboard: true });
