@@ -16,6 +16,37 @@ export interface BackoffOptions {
 }
 
 /**
+ * Strips query string and userinfo from a request URL before it is attached
+ * to an error (RPC provider keys live in the query; plan.md classes the RPC
+ * URL as a credential that is never printed). Endpoint diagnosis only needs
+ * origin + pathname.
+ */
+export function redactUrl(url: string | URL): string {
+  const text = String(url);
+  const fallback = (): string => {
+    // Unparseable (or fabricated-origin): drop anything from the first `?` or
+    // `@` on; for an `@` cut, the credentials sit BEFORE it, so trim back to
+    // the scheme.
+    const q = text.indexOf("?");
+    const at = text.indexOf("@");
+    const cut = Math.min(...[q, at].filter((i) => i !== -1).concat(text.length));
+    if (cut === at) {
+      const schemeEnd = text.indexOf("://");
+      return schemeEnd === -1 ? "" : text.slice(0, schemeEnd + 3);
+    }
+    return text.slice(0, cut);
+  };
+  try {
+    const parsed = new URL(text);
+    // `new URL` tolerates unknown schemes but yields origin "null" there;
+    // fall back to the text cut so no fabricated value is exposed.
+    return parsed.origin === "null" ? fallback() : `${parsed.origin}${parsed.pathname}`;
+  } catch {
+    return fallback();
+  }
+}
+
+/**
  * Error thrown once an HTTP failure survives the retry cap, or immediately
  * on a non-retryable status. `status` 0 (no HTTP exchange happened, e.g. a
  * client refused to call without credentials) carries an explicit message.
@@ -56,8 +87,9 @@ export async function boundedBackoffFetch(
     if (res) {
       const body = await res.text();
       const retryable = res.status === 429 || res.status >= 500;
-      if (!retryable) throw new ProviderUnavailableError(res.status, body, undefined, String(url));
-      lastError = new ProviderUnavailableError(res.status, body, undefined, String(url));
+      const redacted = redactUrl(url);
+      if (!retryable) throw new ProviderUnavailableError(res.status, body, undefined, redacted);
+      lastError = new ProviderUnavailableError(res.status, body, undefined, redacted);
     }
     if (attempt === attempts) break;
     const { promise, resolve } = Promise.withResolvers<void>();
