@@ -154,7 +154,11 @@ export function CompareScreen({ assets, secondIssuers = {} }: CompareScreenProps
             </CompareSkeleton>
           )
         ) : receipt.status === "blocked" ? (
-          <BlockedReceiptView receipt={receipt} ctx={blockedCopyCtx(selectedAsset)} />
+          <BlockedReceiptView
+            receipt={receipt}
+            ctx={blockedCopyCtx(selectedAsset)}
+            onSafeNextAction={refresh}
+          />
         ) : (
           <IssuerCard
             receipt={receipt}
