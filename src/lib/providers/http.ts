@@ -23,12 +23,15 @@ export interface BackoffOptions {
 export class ProviderUnavailableError extends Error {
   readonly status: number;
   readonly body: string;
+  /** Request URL when the failure came from `boundedBackoffFetch`, if known. */
+  readonly url?: string;
 
-  constructor(status: number, body: string, message?: string) {
+  constructor(status: number, body: string, message?: string, url?: string) {
     super(message ?? `HTTP ${status}`);
     this.name = "ProviderUnavailableError";
     this.status = status;
     this.body = body;
+    this.url = url;
   }
 }
 
@@ -53,8 +56,8 @@ export async function boundedBackoffFetch(
     if (res) {
       const body = await res.text();
       const retryable = res.status === 429 || res.status >= 500;
-      if (!retryable) throw new ProviderUnavailableError(res.status, body);
-      lastError = new ProviderUnavailableError(res.status, body);
+      if (!retryable) throw new ProviderUnavailableError(res.status, body, undefined, String(url));
+      lastError = new ProviderUnavailableError(res.status, body, undefined, String(url));
     }
     if (attempt === attempts) break;
     const { promise, resolve } = Promise.withResolvers<void>();

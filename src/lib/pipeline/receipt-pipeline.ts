@@ -182,6 +182,7 @@ function blockedReceipt(stage: StageBlocked, values: CopyValues, nowMs: number):
 /** Wraps a provider outage as transport for the providers that answer 503. */
 function toTransportError(err: unknown, provider: string): TransportUnavailableError {
   if (err instanceof ProviderUnavailableError) {
+    logProviderFailure(provider, err);
     return new TransportUnavailableError(provider, undefined, err.status);
   }
   // Not a recognized transport shape: propagate loudly (a bug, not an outage).
@@ -377,11 +378,25 @@ async function readIssuerStatus(deps: PipelineDeps, symbol: string): Promise<Xst
   }
 }
 
+/** Server-side diagnosis log for a provider outage; the body excerpt NEVER reaches the 503 response. */
+function logProviderFailure(provider: string, err: ProviderUnavailableError): void {
+  console.error(
+    JSON.stringify({
+      event: "provider_unavailable",
+      provider,
+      status: err.status,
+      url: err.url ?? null,
+      bodyExcerpt: err.body.slice(0, 200),
+    }),
+  );
+}
+
 /** Maps a quote-service transport result onto the pipeline's transport error. */
 function quoteTransportError(
   transport: ProviderUnavailableError | { provider: "jupiter"; retryAfterMs: number },
 ): TransportUnavailableError {
   if (transport instanceof ProviderUnavailableError) {
+    logProviderFailure("jupiter", transport);
     return new TransportUnavailableError("jupiter", undefined, transport.status);
   }
   return new TransportUnavailableError("jupiter", transport.retryAfterMs);
