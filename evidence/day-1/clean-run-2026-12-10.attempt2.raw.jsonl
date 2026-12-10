@@ -1,0 +1,10 @@
+{"index": 1, "startedAtUtc": "2026-12-10T14:49:08Z", "comparison": {"httpStatus": 503, "body": {"provider": "xstocks"}}, "preflight": {"httpStatus": 503, "body": {"provider": "xstocks"}}}
+{"index": 2, "startedAtUtc": "2026-12-10T14:50:15Z", "comparison": {"httpStatus": 503, "body": {"provider": "xstocks"}}, "preflight": {"httpStatus": 503, "body": {"provider": "xstocks"}}}
+{"index": 3, "startedAtUtc": "2026-12-10T14:51:21Z", "comparison": {"httpStatus": 503, "body": {"provider": "xstocks"}}, "preflight": {"httpStatus": 503, "body": {"provider": "xstocks"}}}
+{"index": 4, "startedAtUtc": "2026-12-10T14:52:29Z", "comparison": {"httpStatus": 503, "body": {"provider": "xstocks"}}, "preflight": {"httpStatus": 503, "body": {"provider": "xstocks"}}}
+{"index": 5, "startedAtUtc": "2026-12-10T14:53:37Z", "comparison": {"httpStatus": 503, "body": {"provider": "xstocks"}}, "preflight": {"httpStatus": 503, "body": {"provider": "xstocks"}}}
+{"index": 6, "startedAtUtc": "2026-12-10T14:54:44Z", "comparison": {"httpStatus": 503, "body": {"provider": "xstocks"}}, "preflight": {"httpStatus": 503, "body": {"provider": "xstocks"}}}
+{"index": 7, "startedAtUtc": "2026-12-10T14:55:51Z", "comparison": {"httpStatus": 503, "body": {"provider": "xstocks"}}, "preflight": {"httpStatus": 503, "body": {"provider": "xstocks"}}}
+{"index": 8, "startedAtUtc": "2026-12-10T14:56:57Z", "comparison": {"httpStatus": 503, "body": {"provider": "xstocks"}}, "preflight": {"httpStatus": 503, "body": {"provider": "xstocks"}}}
+{"index": 9, "startedAtUtc": "2026-12-10T14:58:04Z", "comparison": {"httpStatus": 503, "body": {"provider": "xstocks"}}, "preflight": {"httpStatus": 503, "body": {"provider": "xstocks"}}}
+{"index": 10, "startedAtUtc": "2026-12-10T14:59:11Z", "comparison": {"httpStatus": 503, "body": {"provider": "xstocks"}}, "preflight": {"httpStatus": 503, "body": {"provider": "xstocks"}}}
