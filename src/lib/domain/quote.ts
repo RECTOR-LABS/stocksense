@@ -28,7 +28,7 @@ import {
 } from "../contracts/entities";
 import type { SessionState } from "../contracts/session";
 import type { AcquireKind, JupiterQueue, QuoteOnlyRequest } from "../queue/jupiter-queue";
-import { ProviderUnavailableError } from "../providers/http";
+import { ProviderUnavailableError, redactUrl } from "../providers/http";
 import { redactAddress } from "../store/receipt-store";
 import { toDisplayToken, type Units } from "./arithmetic";
 
@@ -312,9 +312,10 @@ async function fetchOrderBody(
   params: URLSearchParams,
   fetchImpl: typeof fetch,
 ): Promise<FetchOutcome> {
+  const url = `${JUPITER_ORDER_URL}?${params.toString()}`;
   let res: Response;
   try {
-    res = await fetchImpl(`${JUPITER_ORDER_URL}?${params.toString()}`, {
+    res = await fetchImpl(url, {
       headers: { accept: "application/json" },
     });
   } catch (err) {
@@ -323,11 +324,14 @@ async function fetchOrderBody(
       transport:
         err instanceof ProviderUnavailableError
           ? err
-          : new ProviderUnavailableError(0, err instanceof Error ? err.message : String(err)),
+          : new ProviderUnavailableError(0, err instanceof Error ? err.message : String(err), undefined, redactUrl(url)),
     };
   }
   if (!res.ok) {
-    return { ok: false, transport: new ProviderUnavailableError(res.status, await res.text()) };
+    return {
+      ok: false,
+      transport: new ProviderUnavailableError(res.status, await res.text(), undefined, redactUrl(url)),
+    };
   }
   try {
     return { ok: true, body: (await res.json()) as unknown };
