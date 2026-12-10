@@ -153,6 +153,9 @@ describe("receipt flow — stub-condition table", () => {
     expect(blocked.reason).toBe("MULTIPLIER_CONFLICT");
     expect(blocked.detail.apiValue).toBe("1.05");
     expect(blocked.detail.onchainValue).toBe("1");
+    // The rawSymbol threads into the gate: the provenance endpoint names the
+    // real symbol (this world pins rawSymbol "nvdax"), never the UNKNOWN fallback.
+    expect((blocked.detail.sources as string[])[0]).toContain("public/assets/nvdax/multiplier");
     expectDeckCopy(blocked);
   });
 
@@ -607,6 +610,9 @@ describe("preview flow — stub-condition table", () => {
     const blocked = expectBlocked(expectFound(result).response);
     expect(blocked.reason).toBe("MULTIPLIER_CONFLICT");
     expect(blocked.detail.apiValue).toBe("1.05");
+    // The preview call site threads receipt.variant.rawSymbol the same way
+    // (rawSymbol "nvdax" here), never the UNKNOWN fallback.
+    expect((blocked.detail.sources as string[])[0]).toContain("public/assets/nvdax/multiplier");
     expectDeckCopy(blocked);
     expect(world.orderCalls.filter((url) => url.includes("taker="))).toHaveLength(0);
   });
