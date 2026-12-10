@@ -2,11 +2,24 @@
 
 import { Button } from "@/components/ui/button";
 import type { BlockedReceipt } from "@/lib/contracts/blocked";
+import type { BadgeProvider } from "@/lib/contracts/entities";
 import { COPY_DECK } from "@/lib/copy/blocked-copy";
 import { formatCopy, UI_STRINGS, type FormatContext } from "@/lib/copy/deck";
 import { REASON_STATE } from "@/lib/state/reason-state";
+import { DataSourceBadge } from "@/components/providers/data-source-badge";
 
 const DETAIL_LABELS: Record<string, string> = UI_STRINGS.blockedView.detailLabels;
+
+/**
+ * SPEC-UIUX §7: provider-derived detail numbers carry their attribution
+ * badge adjacent to the value. `apiValue` is the xStocks API multiplier;
+ * `onchainValue` is the Solana RPC `scaledUiAmountConfig` read — the same
+ * onchain source class the Solana evidence panels badge.
+ */
+const DETAIL_BADGES: Record<string, BadgeProvider> = {
+  apiValue: "xstocks",
+  onchainValue: "solana",
+};
 
 export interface BlockedReceiptViewProps {
   receipt: BlockedReceipt;
@@ -39,8 +52,8 @@ export function blockedCopyCtx(ticker: string): FormatContext {
 export function detailEntries(
   detail: BlockedReceipt["detail"],
   exclude: readonly string[] = [],
-): { label: string; value: string }[] {
-  const entries: { label: string; value: string }[] = [];
+): { label: string; value: string; badge?: BadgeProvider }[] {
+  const entries: { label: string; value: string; badge?: BadgeProvider }[] = [];
   for (const [key, value] of Object.entries(detail)) {
     if (exclude.includes(key)) continue;
     if (value === null || value === undefined) continue;
@@ -51,11 +64,22 @@ export function detailEntries(
       }
       continue;
     }
+    // Provenance endpoints render as their path segments only — the
+    // redaction invariant keeps query strings out of the rendered view.
+    if (key === "sources" && Array.isArray(value)) {
+      const paths = value
+        .filter((endpoint): endpoint is string => typeof endpoint === "string")
+        .map((endpoint) => endpoint.split("?")[0]!)
+        .join(` ${UI_STRINGS.numericField.basisSeparator} `);
+      if (paths.length > 0) entries.push({ label: DETAIL_LABELS.sources ?? key, value: paths });
+      continue;
+    }
     const label =
       DETAIL_LABELS[key] ?? key.replace(/([A-Z])/g, " $1").trim().toLowerCase();
     entries.push({
       label,
       value: typeof value === "object" ? JSON.stringify(value) : String(value),
+      badge: DETAIL_BADGES[key],
     });
   }
   return entries;
@@ -88,8 +112,12 @@ export function BlockedReceiptView({ receipt, ctx, onSafeNextAction }: BlockedRe
           {entries.map((entry) => (
             <div key={entry.label} className="flex items-baseline justify-between gap-4">
               <dt className="shrink-0 text-content-subtle">{entry.label}</dt>
-              <dd className="min-w-0 text-right font-mono tabular-nums break-all text-content-default">
+              <dd
+                className="flex min-w-0 items-baseline justify-end gap-2 text-right font-mono tabular-nums break-all text-content-default"
+                data-has-badge={entry.badge ? "" : undefined}
+              >
                 {entry.value}
+                {entry.badge ? <DataSourceBadge provider={entry.badge} /> : null}
               </dd>
             </div>
           ))}

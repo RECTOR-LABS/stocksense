@@ -344,8 +344,10 @@ function evaluateMultiplierOrBlock(
   nowMs: number,
   slot: number,
   values: CopyValues,
+  symbol: string,
 ): { evidence: MultiplierEvidence } | StageFailure {
   const result = evaluateMultiplier({
+    symbol,
     xstocks: state.xstocks,
     history: state.history,
     onchainScaled: state.extensions.scaledMultiplier,
@@ -553,7 +555,7 @@ export async function runReceiptFlow(
 
   const slot = await readBlockHeight(deps);
   const multiplierState = await readMultiplierState(deps, identity.xstocks.rawSymbol, mint);
-  const multiplierOutcome = evaluateMultiplierOrBlock(multiplierState, mint, nowMs, slot, values);
+  const multiplierOutcome = evaluateMultiplierOrBlock(multiplierState, mint, nowMs, slot, values, identity.xstocks.rawSymbol);
   if ("blocked" in multiplierOutcome) return multiplierOutcome.blocked;
   const multiplier = multiplierOutcome.evidence;
 
@@ -792,6 +794,7 @@ export async function runPreviewFlow(
     nowMs,
     slot,
     values,
+    receipt.variant.rawSymbol,
   );
   if ("blocked" in multiplierOutcome) return { found: true, response: multiplierOutcome.blocked };
 
