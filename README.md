@@ -67,7 +67,7 @@ Behind that frozen path, the app ships a config-driven catalogue (default NVDA +
 
 ## Submission checklist
 
-Mapped to the track page's "What to submit" requirements, verbatim in intent. Status reflects the implemented build on `feat/stocksense-build`; submission links flip at submission.
+Mapped to the track page's "What to submit" requirements, verbatim in intent. Status reflects the implemented build on `main`; submission links flip at submission.
 
 | # | Requirement (from the track page) | Plan / status |
 |---|---|---|
