@@ -3,7 +3,7 @@ import type { Session } from "../contracts/session";
 import type { KvStore } from "../store/kv";
 
 /**
- * Shared Jupiter queue (SPEC-BE §5.7): one queue per deployment, keyless cap
+ * Shared Jupiter queue (SPEC-BE §5.7): one shared queue across all instances, keyless cap
  * of 30 rpm = 24 normal + 6 preview-reserve with ≥ 2.1 s spacing between
  * admissions. Only quote-only requests may share the dedup cache; taker
  * transactions and requestIds never do (see `acquire` vs the dedup methods).

@@ -51,7 +51,7 @@
 **Consequences.**
 - CoinGecko removal equals no preview — the API is structurally load-bearing, not decorative (satisfies the track's core-input rule at the strongest level).
 - Spoofed mints, unverified pools, and stale/abnormal liquidity are caught before any transaction is shown.
-- Cost: 14–22 CoinGecko calls per cold flow (within the Analyst allowance: 500k calls/500 RPM through 31 Dec); per-hop calls add latency the queue manages.
+- Cost: 12–20 CoinGecko calls per cold flow (within the Analyst allowance: 500k calls/500 RPM through 31 Dec); per-hop calls add latency the queue manages.
 - The 24-hour trade window and the required-field set are design assumptions, labelled as such and re-checkable (production: configurable freshness policy, findings C3).
 
 **Alternatives.** Trusting Jupiter topology alone: rejected — unverifiable pools and identity drift. Sampling only `top_pools`: rejected — proves nothing about the actual route. Synchronous per-hop verification with graceful degradation: rejected — degradation here would mean previewing an unverifiable route, which is fail-open.
@@ -208,7 +208,7 @@
 **Signing is explicitly NOT part of this expansion.** The preview remains unsigned/simulated for every asset, including TSLA. The reason is the region basis, recorded here verbatim from ADR-005's context: the no-region-gate decision is legally defensible **only** while no acquisition path exists — xStocks are unavailable in the US/UK/Canada/Australia and Ondo prohibits US persons and other restricted jurisdictions (CoinGecko's [Excluded Countries List](https://support.coingecko.com/hc/en-us/articles/51759637961881-Excluded-Countries-List) governs builder eligibility separately). A user-wallet-signed hand-off is precisely such an acquisition path: it would collapse ADR-005's basis, force region-gating design to land first, and risk locking a US judge out of the demo with an acquisition suggestion on screen. User-wallet-signed hand-off therefore stays a **production v1** promotion (C5), sequenced after region-gating design work — not deferred indefinitely, and not smuggled into the slice via the catalogue.
 
 **Consequences.**
-- The judge sees NVDA as the default and one more verified asset (TSLA) proving the pipeline generalizes — differentiation evidence clones lack, at bounded cost: one extra set of gates, ~14–22 additional CoinGecko calls per cold flow (under 0.01% of the Analyst allowance; shared catalogue calls deduplicate across assets).
+- The judge sees NVDA as the default and one more verified asset (TSLA) proving the pipeline generalizes — differentiation evidence clones lack, at bounded cost: one extra set of gates, ~12–20 additional CoinGecko calls per cold flow (under 0.01% of the Analyst allowance; shared catalogue calls deduplicate across assets).
 - The 3-minute story is unchanged: every scene, gate, and fixture stays NVDA; TSLA appears as the switcher's second card and one identical-pipeline demonstration, never as the demo's spine.
 - ADR-001's "two-asset scope: rejected" alternative is hereby revised: rejected then (verification depth first), accepted now (pipeline proven, marginal cost bounded). ADR-001's NVDA-only judge-path lock is untouched.
 - The `BlockedReceipt.reason` enum needs no new values; `UNSUPPORTED_ASSET` already covers every failure shape.
