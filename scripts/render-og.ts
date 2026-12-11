@@ -51,6 +51,34 @@ async function renderSvgToPng(
   return screenshot;
 }
 
+/**
+ * Re-encode a PNG as RGBA via a canvas: Playwright screenshots omit the alpha
+ * channel (RGB), and Turbopack's dev ICO decoder rejects non-RGBA embedded
+ * PNGs ("The PNG is not in RGBA format!") — which 500s routes in `next dev`
+ * (the production build decodes them fine).
+ */
+async function toRgbaPng(page: Page, png: Buffer, size: number): Promise<Buffer> {
+  const data = `data:image/png;base64,${png.toString("base64")}`;
+  const url = await page.evaluate(
+    async ([src, w, h]) => {
+      const img = new Image();
+      const { promise, resolve, reject } = Promise.withResolvers<void>();
+      img.onload = () => resolve();
+      img.onerror = () => reject(new Error("icon decode failed"));
+      img.src = src as string;
+      await promise;
+      const canvas = document.createElement("canvas");
+      canvas.width = w as number;
+      canvas.height = h as number;
+      const ctx = canvas.getContext("2d")!;
+      ctx.drawImage(img, 0, 0);
+      return canvas.toDataURL("image/png");
+    },
+    [data, size, size],
+  );
+  return Buffer.from(String(url).split(",")[1]!, "base64");
+}
+
 async function main(): Promise<void> {
   const mark = await readFile(MARK);
   const iconSvg = await readFile(join("src", "app", "icon.svg"));
@@ -67,8 +95,8 @@ async function main(): Promise<void> {
     const ico16 = await renderSvgToPng(page, mark, { width: 16, height: 16 });
     const ico32 = await renderSvgToPng(page, mark, { width: 32, height: 32 });
     await writeFile(join("src", "app", "favicon.ico"), packIco([
-      { size: 16, png: ico16 },
-      { size: 32, png: ico32 },
+      { size: 16, png: await toRgbaPng(page, ico16, 16) },
+      { size: 32, png: await toRgbaPng(page, ico32, 32) },
     ]));
 
     // apple-icon.png 180 (App Router file convention; route serves /apple-icon.png)
