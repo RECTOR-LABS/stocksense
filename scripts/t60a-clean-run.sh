@@ -4,7 +4,7 @@
 set -u
 BASE="https://stocksense.rectorspace.com"
 SMOKE="1nc1nerator11111111111111111111111111111111"
-OUT="evidence/day-1/clean-run-2026-12-10"
+OUT="evidence/day-1/clean-run-2026-12-11"
 mkdir -p "$(dirname "$OUT")"
 
 echo "block start $(date -u +%FT%TZ)"
