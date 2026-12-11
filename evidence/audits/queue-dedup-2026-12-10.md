@@ -1,25 +1,36 @@
-# T60 Phase A — queue/dedup audit (2026-12-10)
+# Queue / dedup audit — Jupiter keyless budget (2026-12-10/11, leg 10 pre-submission)
 
-- Resource: `vercel integration resource inspect stocksense-upstash --scope rectors-primary-workspace` → ● Available, Upstash for Redis (upstash-kv), Plan Pay As You Go, resource `store_5MX4PkEiJQpUUKna`, connected to project `stocksense` (production, preview, development).
-- Store read path: production env pair `KV_REST_API_URL`/`KV_REST_API_TOKEN` REST API, pulled to a temp dir OUTSIDE the repo (`/tmp/t60a-audit`, removed after audit), sourced in a guarded subshell; values never printed, never aliased, never written into any repo env file. `grep -c '^UPSTASH_' .env.local` in the repo = **0** (G2 guard holds). App code (`src/lib/store/kv.ts:50-51`) selects the store via `UPSTASH_REDIS_REST_URL`/`UPSTASH_REDIS_REST_TOKEN`; both pairs are provisioned from the same resource (`store_5MX4PkEiJQpUUKna`), whose keyspace is a single Redis DB.
-- Store reachability: REST `PING` → `{"result":"PONG"}`.
+Rulebook of record: 30 rpm keyless — 24 normal + 6 preview reserve, ≥2.1 s spacing
+(`src/lib/queue/jupiter-queue.ts` header; `.env.example`; DESIGN-ADR ADR-007).
+Resolves the dangling reference from `attribution.md` §3 (this file did not exist at
+attribution-audit time; audit performed 2026-12-11 from the working tree @ 6bfcc6a-family).
 
-## Counters (post-block, ~14:42Z)
+## Findings (all file:line citations against main @ f22036c)
 
-| Check | Result |
-|---|---|
-| `DBSIZE` | **0** (keyspace empty) |
-| `SCAN jupq:*` (all cursors) | **0 keys** — no `jupq:stream`, no `jupq:normal`, no `jupq:reserve`, no `jupq:dedup:*` |
-| `SCAN *receipt*` | **0 keys** |
-| Per-minute admission rate | **0 normal / 0 reserve per minute** — held ≤ 24 + ≤ 6 (nothing was admitted) |
+- **Budget split VERIFIED**: defaults 24/6 (`src/lib/config/env.ts:88-89`), wired
+  (`src/lib/pipeline/receipt-pipeline.ts:139-141`), `QUEUE_MIN_SPACING_MS = 2100` (`:123`);
+  atomic enforcement in `JUPITER_ACQUIRE_LUA` (`src/lib/store/upstash-kv.ts:9-46`):
+  global budget vs shared stream (`:33-36`), per-kind vs kind stream (`:38-42`) — 24/6
+  against one shared stream (`jupiter-queue.ts:81`, `kv.ts:24-27`, `.env.example:47-49`).
+- **Kind assignment VERIFIED**: comparison quotes → `normal` (`quote.ts:398`); funded taker
+  → `reserve`, never deduped (`quote.ts:419-422`, `receipt-pipeline.ts:882`).
+- **Spacing VERIFIED**: gate runs BEFORE budget gates, denies with retry at
+  `lastTs + spacingMs` without consuming budget (`upstash-kv.ts:23-30`; consumer
+  `jupiter-queue.ts:92-94` per `kv.ts:31-33`).
+- **Dedup VERIFIED**: key = mints + amount + side + slippage + session state
+  (`jupiter-queue.ts:99-110`); atomic put-if-absent + TTL (`upstash-kv.ts:50-56`);
+  hash mismatch → `{hit:false}` (no cache-hit conflation, `jupiter-queue.ts:117-141`);
+  dedup lookup BEFORE HTTP and BEFORE admission — cache hits burn no budget (`quote.ts:390-422`).
+- **Shared store**: Upstash when `UPSTASH_REDIS_REST_URL/TOKEN` set (`kv.ts:48-54`,
+  per-command atomic EVAL, cross-instance shared counters); MemoryKv per-process fallback
+  (`kv.ts:54`), documented honestly at README:120. Ask ③ landed 2026-12-10 ~08:12Z
+  (correctly named envs on Production; see ledger).
+- **Tests**: `pnpm vitest run src/lib/queue src/lib/store` → 2 files, 53 passed. Caveat:
+  tests exercise the memory twin (`memory-kv.ts`); the Upstash Lua body is
+  parity-by-inspection, not exercised against real Redis.
+- **Config caveat**: 24/6 are env defaults with no upper cap in code (`env.ts:88-89`) —
+  the 30 rpm rulebook is default configuration, overridable (documented `.env.example:47-49`).
+- **Wording drift (fixed on main f22036c)**: queue header said "per deployment"; with
+  Upstash the queue is shared across instances — aligned to `kv.ts:24` ("one shared queue").
 
-## Interpretation
-
-- **No queue admission and no dedup write occurred during either block.** Attempt 1: runs 1–2 returned fail-closed `STALE_REFERENCE` (blocked before the quote stage; the Jupiter queue is not touched); runs 3–10 and all ten attempt-2 runs returned `503 {"provider":"xstocks"}` — per the code path this 503 is raised from `readMultiplierState` (`receipt-pipeline.ts:304-309` → `toTransportError`), i.e. the xstocks multiplier + multiplier-history fetch; every failure precedes `JupiterQueue.acquire`. The empty admission streams and empty dedup namespace are the coherent expected state, not a store fault.
-- **Upstream state (evidence of record):** the exact app-called endpoints returned 200 with valid payloads on direct probes — 2 consecutive healthy probes ~60s apart at ~14:47–14:48Z (controller also verified healthy ~15:15Z), and again the multiplier + history endpoints at 14:49Z — while the production app returned 503 on every run from 14:30:41Z through 14:59:11Z. Recorded wording: **"xstocks provider transport failures 14:30–14:59Z; API verified healthy by direct probe — cause unconfirmed."** Not asserted as a standing upstream outage.
-- **Dedup-keys-quote-only:** vacuously held — no dedup keys exist, hence no taker transaction or requestId ever entered the dedup namespace; there are no keys of any other shape (`jupq:*` total = 0).
-- **No taker tx reuse:** no taker request reached the reserve path (preflight taker calls returned the same fail-closed states); no reserve-stream entries exist.
-- **Shared-store confirmation:** the store is the real Upstash PAYG resource (PONG + production env wiring verified in the leg-9 record); the block's failure states never wrote queue state, so this audit cannot by itself distinguish store paths — the leg-9 env/deploy verification is the store-path evidence of record.
-- Residual audit gap for Phase A close: counters here prove **budget ceiling not breached** (0 admissions across 20 runs), but the ≤ 24 + ≤ 6 **under load** behavior and the two-previews ⇒ two-`/order`-calls assertion remain untested — they need a healthy (non-503, non-stale) run window and belong with the Phase B preview runs per the prep brief.
-
-- Audited 2026-12-10 ~14:42Z (post attempt 1) and re-audited ~15:00Z (post attempt 2: PING PONG, DBSIZE 0, `jupq:*` 0, `*receipt*` 0) from branch `feat/t60a-clean-run-audits`.
+Verdict: **no behavioral drift** between code, ADR-007, and the header/.env.example claims.
