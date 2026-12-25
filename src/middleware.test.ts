@@ -10,7 +10,7 @@
  * the response for direct loads.
  */
 import { NextRequest } from "next/server";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
 import { buildCsp, config, middleware } from "./middleware";
 
@@ -102,6 +102,10 @@ describe("middleware", () => {
 describe("parked API gate", () => {
   const original = process.env.API_PARKED;
 
+  afterEach(() => {
+    if (original === undefined) delete process.env.API_PARKED;
+    else process.env.API_PARKED = original;
+  });
   function run(url: string): Response {
     return middleware(new NextRequest(url));
   }
@@ -139,10 +143,6 @@ describe("parked API gate", () => {
     expect(config.matcher).toEqual(["/:path*"]);
   });
 
-  it("restores API_PARKED after tests", () => {
-    if (original === undefined) delete process.env.API_PARKED;
-    else process.env.API_PARKED = original;
-    expect(process.env.API_PARKED).toBe(original);
-  });
+
 });
 });
