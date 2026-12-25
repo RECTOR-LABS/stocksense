@@ -98,4 +98,51 @@ describe("middleware", () => {
   it("covers every route with the /:path* matcher", () => {
     expect(config.matcher).toEqual(["/:path*"]);
   });
+
+describe("parked API gate", () => {
+  const original = process.env.API_PARKED;
+
+  function run(url: string): Response {
+    return middleware(new NextRequest(url));
+  }
+
+  it("returns 410 with the parked body for /api/*", async () => {
+    delete process.env.API_PARKED;
+    const response = run("https://stocksense.test/api/receipt");
+    expect(response.status).toBe(410);
+    expect(response.headers.get("Content-Type")).toContain("application/json");
+    await expect(response.json()).resolves.toEqual({
+      status: "parked",
+      reason: "project parked — hackathon wind-down 2026-12-25",
+    });
+  });
+
+  it("passes page routes through ungated", () => {
+    delete process.env.API_PARKED;
+    const response = run("https://stocksense.test/");
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Content-Security-Policy")).toContain(
+      "script-src",
+    );
+  });
+
+  it("disables the gate when API_PARKED=0", () => {
+    process.env.API_PARKED = "0";
+    const response = run("https://stocksense.test/api/preview");
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Content-Security-Policy")).toContain(
+      "script-src",
+    );
+  });
+
+  it("matcher scopes the gate to /api/* within the full-route CSP matcher", () => {
+    expect(config.matcher).toEqual(["/:path*"]);
+  });
+
+  it("restores API_PARKED after tests", () => {
+    if (original === undefined) delete process.env.API_PARKED;
+    else process.env.API_PARKED = original;
+    expect(process.env.API_PARKED).toBe(original);
+  });
+});
 });

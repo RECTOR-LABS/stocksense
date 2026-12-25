@@ -15,6 +15,22 @@ export function buildCsp(nonce: string): string {
 }
 
 export function middleware(request: NextRequest) {
+  // Parked gate: /api/* short-circuits here, before any route handler,
+  // provider, RPC, or KV call. API_PARKED=0 re-enables APIs.
+  if (
+    request.nextUrl.pathname.startsWith("/api/") &&
+    process.env.API_PARKED !== "0"
+  ) {
+    return NextResponse.json(
+      {
+        status: "parked",
+        reason: "project parked — hackathon wind-down 2026-12-25",
+      },
+      { status: 410 },
+    );
+  }
+
+
   const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
   const csp = buildCsp(nonce);
 
@@ -28,6 +44,7 @@ export function middleware(request: NextRequest) {
   response.headers.set("Content-Security-Policy", csp);
   return response;
 }
+
 
 export const config = {
   matcher: ["/:path*"],
